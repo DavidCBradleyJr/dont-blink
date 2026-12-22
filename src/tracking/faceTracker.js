@@ -1,11 +1,13 @@
-import { BLINK, CALIBRATION } from '../config.js';
-import { baselineFrom, normalizeClosure } from './blinkDetector.js';
+import { CALIBRATION, LIGHT } from '../config.js';
+import { baselineFrom, closedScoreAt, normalizeClosure } from './blinkDetector.js';
 
 const asset = (path) => new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href;
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const INSTEAD = isTouch ? 'You can still play by touch.' : 'You can still play with the spacebar.';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const canvas = (width, height, options) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', options);
 
 /** An error whose message is written for the player. Its `cause` is shown in small print. */
 export class TrackerError extends Error {}
@@ -31,6 +33,12 @@ export class FaceTracker {
     this.failure = null;
     this.delegate = null;
     this.lastTimestamp = 0;
+    /** Average brightness of the picture, 0..1, and how far it is being lifted. */
+    this.brightness = 0.5;
+    this.gain = 1;
+    this.lastMeteredAt = -Infinity;
+    this.meter = canvas(32, 24, { willReadFrequently: true });
+    this.lifted = canvas(640, 480);
     video.muted = true;
     video.playsInline = true;
   }
@@ -60,9 +68,10 @@ export class FaceTracker {
       throw new TrackerError(`This browser gives no camera access. Try opening the page in Safari or Chrome. ${INSTEAD}`);
     }
     try {
+      // 30 fps on purpose: asking for 60 halves the light each frame gets, and this game is played in the dark.
       this.stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 60 } },
+        video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 30 } },
       });
     } catch (error) {
       const messages = {
@@ -106,6 +115,10 @@ export class FaceTracker {
         runningMode: 'VIDEO',
         numFaces: 1,
         outputFaceBlendshapes: true,
+        // Below the 0.5 defaults, to hold on to a dim or grainy face.
+        minFaceDetectionConfidence: 0.3,
+        minFacePresenceConfidence: 0.3,
+        minTrackingConfidence: 0.3,
       });
     for (const [i, delegate] of delegates.entries()) {
       try {
@@ -148,6 +161,44 @@ export class FaceTracker {
     this.onFailed?.(this.failure);
   }
 
+  get tooDark() {
+    return this.brightness < LIGHT.tooDark;
+  }
+
+  /** The current picture, brightened first if the room is dim. */
+  #frame(now) {
+    const { video, meter, lifted } = this;
+    if (now - this.lastMeteredAt > 400) {
+      this.lastMeteredAt = now;
+      // The middle of the picture, where the face should be.
+      const [w, h] = [video.videoWidth, video.videoHeight];
+      meter.drawImage(video, w * 0.2, h * 0.15, w * 0.6, h * 0.7, 0, 0, 32, 24);
+      const { data } = meter.getImageData(0, 0, 32, 24);
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) sum += data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+      this.brightness = sum / (32 * 24 * 255);
+      const wanted = Math.min(LIGHT.maxGain, Math.max(1, LIGHT.target / Math.max(0.01, this.brightness)));
+      this.gain += (wanted - this.gain) * 0.5;
+      video.style.filter = this.gain > 1.2 ? `brightness(${this.gain.toFixed(2)})` : '';
+    }
+    if (this.gain <= 1.2) return video;
+
+    const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+    const width = Math.round(video.videoWidth * scale);
+    const height = Math.round(video.videoHeight * scale);
+    if (lifted.canvas.width !== width || lifted.canvas.height !== height) Object.assign(lifted.canvas, { width, height });
+    // Adding the picture to itself multiplies it, and works where canvas filters don't.
+    lifted.globalCompositeOperation = 'copy';
+    lifted.globalAlpha = 1;
+    lifted.drawImage(video, 0, 0, width, height);
+    lifted.globalCompositeOperation = 'lighter';
+    for (let left = this.gain - 1; left > 0.05; left -= 1) {
+      lifted.globalAlpha = Math.min(1, left);
+      lifted.drawImage(video, 0, 0, width, height);
+    }
+    return lifted.canvas;
+  }
+
   /** Reads the newest webcam frame. Returns true when there was a new one. */
   sample(now) {
     const { video } = this;
@@ -160,14 +211,14 @@ export class FaceTracker {
     this.lastTimestamp = Math.max(this.lastTimestamp + 1, now);
     let result;
     try {
-      result = this.landmarker.detectForVideo(video, this.lastTimestamp);
+      result = this.landmarker.detectForVideo(this.#frame(now), this.lastTimestamp);
     } catch (error) {
       this.#fallBack(error);
       return false;
     }
     const shapes = result.faceBlendshapes?.[0]?.categories;
-    this.hasFace = Boolean(shapes);
-    if (!shapes) return true;
+    this.hasFace = Boolean(shapes) && this.brightness >= LIGHT.blind;
+    if (!this.hasFace) return true;
 
     this.lastFaceAt = now;
     let left = 0;
@@ -178,7 +229,7 @@ export class FaceTracker {
     }
     // The mean ignores a wink or a noisy eye, and only a real blink closes both.
     this.raw = (left + right) / 2;
-    this.closure = normalizeClosure(this.raw, this.baseline, BLINK.closedScore);
+    this.closure = normalizeClosure(this.raw, this.baseline, closedScoreAt(this.brightness));
 
     // Nose tip against the outer eye corners gives a cheap head direction.
     const points = result.faceLandmarks[0];
@@ -196,6 +247,13 @@ export class FaceTracker {
     const heads = [];
     let seen = 0;
     let waited = 0;
+    let faceAt = -Infinity;
+    let frames = 0;
+    let total = 0;
+    const report = () => ({
+      name: 'Details',
+      message: `${this.delegate} tracker, face in ${scores.length} of ${frames} frames, ${Math.round((frames / Math.max(1, total)) * 1000)} fps, brightness ${this.brightness.toFixed(2)}, picture ${this.video.videoWidth}×${this.video.videoHeight}`,
+    });
     let last = performance.now();
 
     while (seen < CALIBRATION.durationMs) {
@@ -207,24 +265,36 @@ export class FaceTracker {
       if (this.failure) throw this.failure;
       if (isPaused() || this.switching) continue;
       waited += elapsed;
-      if (this.sample(now) && this.hasFace) {
-        scores.push(this.raw);
-        heads.push(this.head);
+      total += elapsed;
+      if (this.sample(now)) {
+        frames++;
+        if (this.hasFace) {
+          scores.push(this.raw);
+          heads.push(this.head);
+        }
       }
-      if (this.hasFace) seen += elapsed;
-      if (!scores.length && this.delegate === 'GPU' && waited > CALIBRATION.gpuPatienceMs) {
-        this.#fallBack(new Error('No face found on the GPU'));
+      if (this.hasFace) {
+        seen += elapsed;
+        faceAt = now;
+      }
+      if (seen < waited * 0.3 && this.delegate === 'GPU' && waited > CALIBRATION.gpuPatienceMs) {
+        this.#fallBack(new Error('The GPU tracker hardly saw a face'));
         waited = 0;
       }
-      onProgress?.({ progress: Math.min(1, seen / CALIBRATION.durationMs), hasFace: this.hasFace });
+      onProgress?.({ progress: Math.min(1, seen / CALIBRATION.durationMs), hasFace: now - faceAt < 350, tooDark: this.tooDark });
       if (waited > CALIBRATION.timeoutMs) {
-        throw new TrackerError('I can’t find your face. Turn on a light or face the camera, then try again.');
+        throw new TrackerError(
+          this.tooDark
+            ? 'It’s too dark to see your face. Turn on a light, then try again.'
+            : 'I can’t find your face. Hold the camera at eye level, about an arm’s length away, then try again.',
+          { cause: report() },
+        );
       }
     }
 
     const baseline = baselineFrom(scores);
     if (baseline > CALIBRATION.maxBaseline) {
-      throw new TrackerError('Your eyes looked closed. Raise the camera to eye level or reduce glare on glasses, then try again.');
+      throw new TrackerError('Your eyes looked closed. Raise the camera to eye level or reduce glare on glasses, then try again.', { cause: report() });
     }
     this.baseline = baseline;
     this.neutral = { x: baselineFrom(heads.map((h) => h.x)), y: baselineFrom(heads.map((h) => h.y)) };

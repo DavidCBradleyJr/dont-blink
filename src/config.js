@@ -19,10 +19,23 @@ export const CALIBRATION = {
   durationMs: 2000,
   /** Give up and explain if no usable face appears in this time. */
   timeoutMs: 12000,
-  /** Try the CPU tracker if the GPU one has seen no face by now. */
-  gpuPatienceMs: 5000,
+  /** Try the CPU tracker if the GPU one has hardly seen a face by now. */
+  gpuPatienceMs: 4000,
   /** An "open eyes" score above this means glare, or eyes that were closed. */
   maxBaseline: 0.55,
+};
+
+export const LIGHT = {
+  /** Average brightness, 0..1, that a dark webcam picture is lifted toward before tracking. */
+  target: 0.4,
+  maxGain: 5,
+  /** Below this, blame the light when the face goes missing. */
+  tooDark: 0.13,
+  /** Below this, a face may be found but its blinks can't be, so it doesn't count as seen. */
+  blind: 0.03,
+  /** Shut eyes score lower in dim light: about `dimClosedScore` at the first brightness, BLINK.closedScore at the second. */
+  dimRange: [0.05, 0.35],
+  dimClosedScore: 0.38,
 };
 
 export const FACE_LOST = {
