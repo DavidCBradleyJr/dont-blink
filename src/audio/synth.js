@@ -187,6 +187,41 @@ export const SYNTH = {
     return 1.3;
   },
 
+  /** A door, sash or closet shoved home, and its latch. */
+  slam(ctx, out, t) {
+    thump(ctx, out, t, 130, 42, 1.4, 0.26);
+    click(ctx, out, t, 420, 3, 0.07, 3);
+    click(ctx, out, t + 0.004, 1300, 1.4, 0.03, 5);
+    click(ctx, out, t + 0.09, 2300, 1.4, 0.025, 12);
+    return 0.5;
+  },
+
+  /** Nails on glass, in no hurry. */
+  tap(ctx, out, t) {
+    let at = t;
+    for (let i = 0, count = Math.round(rand(3, 5)); i < count; i++) {
+      click(ctx, out, at, rand(2500, 3100), 2.2, 0.035, 14);
+      click(ctx, out, at, rand(1100, 1300), 1.2, 0.05, 10);
+      at += rand(0.13, 0.2);
+    }
+    return at - t + 0.1;
+  },
+
+  /** A swollen window sash dragged up its frame. */
+  sash(ctx, out, t) {
+    creak(ctx, out, t, 0.9, { rate: [90, 190], level: 0.9, resonances: [[540, 9, 1], [1150, 12, 0.7], [2100, 14, 0.3]] });
+    chain(noise(ctx, t, 0.9), filter(ctx, 'bandpass', 700, 1.2), envelope(ctx, t, [[0.1, 0.5], [0.7, 0.4], [0.9, 0]]), out);
+    click(ctx, out, t + 0.86, 380, 2, 0.07, 4);
+    return 1;
+  },
+
+  /** The player's own bare feet. */
+  footstep(ctx, out, t) {
+    thump(ctx, out, t, 80, 42, 0.5, 0.11);
+    chain(noise(ctx, t, 0.09), filter(ctx, 'lowpass', 700), envelope(ctx, t, [[0.004, 0.16], [0.08, 0]]), out);
+    return 0.2;
+  },
+
   /** The jumpscare: a dissonant cluster, a shriek, and the floor dropping out. */
   sting(ctx, out, t) {
     const drive = saturate(ctx, 2.6);

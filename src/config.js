@@ -128,3 +128,53 @@ export const MODELS = {
   chair: { fit: 'contain', size: [0.62, 1.05, 0.62], rotationY: 0 },
   wardrobe: { fit: 'contain', size: [1.3, 2.1, 0.62], rotationY: 0 },
 };
+
+/** The get-up game. Times are in seconds, distances in metres. Opening amounts run from 0 shut to 1, when it gets in. */
+export const NIGHT = {
+  /** Everything marked [first, worst] slides from one to the other over this long. */
+  rampSeconds: 150,
+  /** After that, how much faster it gets over each further stretch that long. */
+  haste: 0.7,
+  /** Quiet before the first try, and between tries. */
+  firstWait: 5,
+  wait: [5, 1.1],
+  /** How long it takes to get a door, a window or the closet open if nobody stops it. */
+  openSeconds: [17, 6],
+  /** How long the player takes to shut one from fully open, and how much its pushing back slows that. */
+  shutSeconds: 1.15,
+  resist: [0, 0.4],
+  /** How far each blink lets it push. */
+  blinkPush: 0.1,
+  /** From this time on it may leave something half open and try somewhere else. */
+  feintAfter: 40,
+  feintChance: 0.35,
+  /** Under the bed: seconds to get off the floor, how long it stays once the player has, and what a blink costs. */
+  under: { chance: 0.2, deadline: [8, 4.5], leaves: 3.2, blinkCost: 0.7 },
+  /**
+   * Inside the room it only moves while it isn't being looked at. Staring without a break for
+   * `stare` seconds drives it out, and that takes `stareMore` longer each time, up to `stareMax`.
+   */
+  inside: { stare: 4, stareMore: 1.5, stareMax: 10, grace: 0.7, speed: [0.7, 1.3], blinkStep: 0.6, reach: 0.8, view: 0.5 },
+};
+
+/** The player on their feet. */
+export const BODY = {
+  speed: 1.75,
+  radius: 0.24,
+  eyeHeight: 1.58,
+  /** Seconds to slide off the foot of the bed, and to dive back in. */
+  getUp: 0.95,
+  getIn: 0.7,
+  /** How close, and how squarely facing (radians), the player must be to shut something. */
+  reach: 1.2,
+  facing: 1.1,
+};
+
+/** With no camera to blink for real, the player's eyes get heavy and shut by themselves. */
+export const WEARY = {
+  seconds: [7, 10],
+  /** They start to droop this far through, and stay shut this many ms. One blink by hand is shorter. */
+  droopFrom: 0.6,
+  shutMs: 260,
+  blinkMs: 170,
+};

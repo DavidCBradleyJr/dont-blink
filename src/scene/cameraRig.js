@@ -1,6 +1,7 @@
 import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
 
 const damp = MathUtils.damp;
+const UP = new Vector3(0, 1, 0);
 
 /** The player's head: propped on a pillow, breathing, able to glance around a little. */
 export class CameraRig {
@@ -14,7 +15,14 @@ export class CameraRig {
     this.target = { x: 0, y: 0 };
     this.head = { x: 0, y: 0 };
     this.time = 0;
+    /** The player's Body in the get-up game. Null while they only lie there. */
+    this.body = null;
     this.reset();
+  }
+
+  /** Where the player's eyes are, before breathing and shaking. */
+  get eye() {
+    return this.body ?? this.home;
   }
 
   reset() {
@@ -62,15 +70,23 @@ export class CameraRig {
 
     const breath = Math.sin(time * 1.45);
     const o = this.override;
-    camera.position.copy(this.home);
+    camera.position.copy(this.eye);
     camera.position.y += breath * 0.0075;
     camera.position.x += Math.sin(time * 0.4) * 0.004;
     const calm = o ? 0.15 : 1;
     let yaw = (-MathUtils.clamp(look.x, -1.2, 1.2) * 0.17 + biasNow.yaw + Math.sin(time * 0.23) * 0.008) * calm;
     let pitch = -0.17 + (-MathUtils.clamp(look.y, -1.2, 1.2) * 0.09 + biasNow.pitch + breath * 0.005) * calm;
     let roll = Math.sin(time * 0.31) * 0.006;
+    if (this.body) {
+      const { walked, moving } = this.body;
+      const stride = (walked / 0.68) * Math.PI;
+      yaw = this.body.yaw;
+      pitch = this.body.pitch + breath * 0.005;
+      roll += Math.sin(stride) * 0.006 * moving;
+      camera.position.y -= Math.abs(Math.cos(stride)) * 0.028 * moving;
+    }
     if (o) {
-      camera.position.add(o.offset);
+      camera.position.add(this.body ? o.offset.clone().applyAxisAngle(UP, yaw) : o.offset);
       yaw += o.yaw;
       pitch += o.pitch;
       roll += o.roll;
