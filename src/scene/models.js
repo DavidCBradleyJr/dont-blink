@@ -41,7 +41,7 @@ export class ModelLibrary {
 
   /** A figure for `pose`: its own file if there is one, or the rigged figure posed to match. */
   figure(pose) {
-    const own = this.get(`figure_${pose === 'crawl' ? 'lunge' : pose}`);
+    const own = pose !== 'push' && this.get(`figure_${pose === 'crawl' ? 'lunge' : pose}`);
     if (own) return pose === 'crawl' ? own.clone() : own;
     const rig = this.get('figure');
     return rig && poseRig(rig, pose, MODELS.figure);
