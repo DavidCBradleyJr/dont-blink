@@ -62,9 +62,15 @@ const ui = new UI({
   retry: play,
   title: toTitle,
   recalibrate: () => calibrate(),
+  teachStick() {
+    if (input.pad) input.sticks.teach(input.pad, (step) => ui.lesson(step));
+    else ui.lesson('none');
+  },
   pause(on) {
     state.paused = on;
     input.release();
+    input.sticks.cancel();
+    ui.lesson('');
     if (on) {
       input.unlock();
       audio.suspend();

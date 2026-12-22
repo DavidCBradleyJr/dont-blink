@@ -40,6 +40,15 @@ const CONTROLS = {
 };
 const BLINKS = { keys: 'Space to blink before your eyes do it for you.', pad: 'B to blink before your eyes do it for you.', touch: 'Blink before your eyes do it for you.' };
 
+const LESSON = {
+  right: 'Push the right stick to the right.',
+  release: 'Good. Now let go of it.',
+  up: 'Push the right stick up.',
+  done: 'Done. The right stick is set up.',
+  failed: 'That stick isn’t getting through to the browser. Turn with the d-pad instead.',
+  none: 'No controller found. Press any button on it, then try again.',
+};
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function duration(seconds) {
@@ -68,6 +77,7 @@ export class UI {
       this.toggleSettings(false);
       on.recalibrate();
     });
+    $('teach-stick').addEventListener('click', () => on.teachStick());
     $('settings-open').addEventListener('click', () => this.toggleSettings(true));
     $('settings-close').addEventListener('click', () => this.toggleSettings(false));
 
@@ -203,6 +213,11 @@ export class UI {
     $('pad-asleep').classList.toggle('on', state === 'asleep' && Boolean(this.padSeen));
   }
 
+  /** @param {keyof typeof LESSON|''} step of setting up the right stick */
+  lesson(step) {
+    $('stick-lesson').textContent = LESSON[step] ?? 'If it turns you the wrong way, show the game which way is which.';
+  }
+
   /** What the Use button would do now. @param {string|null} target @param {'keys'|'pad'|'touch'} [device] */
   prompt(target, device = 'keys') {
     const key = `${target}|${device}`;
@@ -302,7 +317,7 @@ export class UI {
         : `Starts working once the camera is on. Without it, ${HOLD} to close your eyes.`;
     const camera = mode === 'camera' ? `Raw score ${tracker.raw.toFixed(2)}, open-eye baseline ${tracker.baseline.toFixed(2)}` : `Input: ${isTouch ? 'Touch' : 'Spacebar'}`;
     const stage = night?.running ? `\nKeep it out: ${night.phase}${night.target ? `, ${night.target}` : ''}` : director.path ? `\n${director.path.name}, stage ${director.stage} of ${GAME.lastStage}` : '';
-    const pad = this.pad ? `${this.pad.id} (${this.pad.mapping || 'unknown'} layout, ${this.pad.buttons.length} buttons, ${this.pad.axes.length} axes)` : 'none found';
+    const pad = this.pad ? `${this.pad.id} (${this.pad.mapping || 'unknown'} layout, ${this.pad.buttons.length} buttons, ${this.pad.axes.length} axes: ${[...this.pad.axes].map((v) => v.toFixed(1)).join(' ')})` : 'none found';
     $('debug').textContent = `${camera}${stage}\nController: ${pad}. ${document.hasFocus() ? 'Page has focus.' : 'Page is waiting for a tap.'}`;
   }
 }
