@@ -3,6 +3,8 @@ import {
   HemisphereLight, InstancedMesh, LatheGeometry, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
   PlaneGeometry, Points, ShaderMaterial, SphereGeometry, SpotLight, TorusGeometry, Vector2, Vector3,
 } from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { ROOM_LIGHT } from '../config.js';
 import { AlarmClock } from './clock.js';
 import { findNode, hingeDirection } from './models.js';
 import { fbm, seeded } from './noise.js';
@@ -29,7 +31,8 @@ export const ANCHORS = {
 
 const MOON_DIRECTION = new Vector3(-0.74, -0.52, 0.36).normalize();
 
-const std = (color, roughness = 0.9, extra = {}) => new MeshStandardMaterial({ color, roughness, ...extra });
+// Both sides cast shadows. With only the far side casting, the hallway lamp leaks through every seam in the wall.
+const std = (color, roughness = 0.9, extra = {}) => new MeshStandardMaterial({ color, roughness, shadowSide: DoubleSide, ...extra });
 
 function box(parent, material, [x0, x1], [y0, y1], [z0, z1], shadow = true) {
   const mesh = new Mesh(new BoxGeometry(x1 - x0, y1 - y0, z1 - z0), material);
@@ -102,8 +105,8 @@ export class Bedroom {
     this.doorHinge.position.set(right, 0, z);
     this.root.add(this.doorHinge);
     const width = right - left;
-    const paint = std(0x74706a, 0.5);
-    const inset = std(0x5d5a55, 0.6);
+    const paint = std(0x74706a, 0.95);
+    const inset = std(0x5d5a55, 0.95);
     box(this.doorHinge, paint, [-width + 0.005, -0.005], [0.022, height - 0.005], [-0.045, 0]);
     for (const [y0, y1] of [[0.2, 0.92], [1.06, 1.9]]) {
       for (const [x0, x1] of [[-width + 0.11, -width / 2 - 0.045], [-width / 2 + 0.045, -0.11]]) {
@@ -130,8 +133,9 @@ export class Bedroom {
 
     // Hallway: an unlit backdrop, so its light cannot leak through the walls.
     this.hallMaterial = new MeshBasicMaterial({ map: hallway(), side: BackSide, fog: false });
-    const hall = new Mesh(new BoxGeometry(1.9, 2.5, 1.7), this.hallMaterial);
-    hall.position.set(0.95, 1.22, z - 0.98);
+    const hall = new Mesh(new BoxGeometry(2.2, 2.5, 1.7), this.hallMaterial);
+    // No side of it may sit at x = 0: seen exactly edge-on from the bed, it glints through the wall.
+    hall.position.set(0.8, 1.22, z - 0.98);
     this.root.add(hall);
 
     // Light spilling under the closed door, and the feet that block it.
@@ -415,10 +419,12 @@ export class Bedroom {
   }
 
   #lights() {
-    this.root.add(new HemisphereLight(0x5a78b8, 0x141018, 0.5));
+    // Barely there: corners should stay black, so shapes are only guessed at.
+    this.ambient = new HemisphereLight(0x4a68a8, 0x0c0810, ROOM_LIGHT.ambient[0]);
+    this.root.add(this.ambient);
 
     const target = new Vector3(ROOM.x, (WINDOW.top + WINDOW.bottom) / 2, (WINDOW.near + WINDOW.far) / 2);
-    this.moon = new SpotLight(0x9dbcff, 13, 0, 0.155, 0.25, 0);
+    this.moon = new SpotLight(0x9fc0ff, ROOM_LIGHT.moon[0], 0, 0.155, 0.25, 0);
     this.moon.position.copy(target).addScaledVector(MOON_DIRECTION, -7);
     this.moon.target.position.copy(target);
     this.moon.castShadow = true;
@@ -431,13 +437,13 @@ export class Bedroom {
     this.root.add(this.moon, this.moon.target);
 
     // Soft return of the moonlight off the far side of the room.
-    const bounce = new SpotLight(0x6f92d8, 4.5, 6, 1.15, 1, 1.2);
-    bounce.position.set(1.7, 2.1, -2.4);
-    bounce.target.position.set(-1.0, 0.4, -2.6);
-    this.root.add(bounce, bounce.target);
+    this.bounce = new SpotLight(0x5f86d0, ROOM_LIGHT.bounce[0], 5.5, 0.85, 1, 1.5);
+    this.bounce.position.set(1.7, 1.9, -2.5);
+    this.bounce.target.position.set(-1.4, 0.2, -2.7);
+    this.root.add(this.bounce, this.bounce.target);
 
-    this.hallLight = new SpotLight(0xffc383, 0, 8, 0.62, 0.6, 1.1);
-    this.hallLight.position.set(1.0, 2.15, -5.7);
+    this.hallLight = new SpotLight(0xffa860, 0, 9, 0.62, 0.35, 0.9);
+    this.hallLight.position.set(0.62, 1.95, -6.5);
     this.hallLight.target.position.set(0.55, 0.5, -2.6);
     this.hallLight.castShadow = true;
     this.hallLight.shadow.mapSize.set(1024, 1024);
@@ -445,8 +451,74 @@ export class Bedroom {
     this.hallLight.shadow.camera.far = 8;
     this.hallLight.shadow.bias = -0.0008;
     this.hallLight.shadow.normalBias = 0.02;
-    this.hallLight.shadow.radius = 4;
+    this.hallLight.shadow.radius = 2.5;
     this.root.add(this.hallLight, this.hallLight.target);
+
+    this.#branch();
+    this.#shaft();
+  }
+
+  /** A bare branch outside the glass. Its shadow is a hand that never stops crawling over the bed. */
+  #branch() {
+    const random = seeded(31);
+    const twigs = [];
+    const grow = (from, angle, length, width) => {
+      const to = [from[0] + Math.cos(angle) * length, from[1] + Math.sin(angle) * length];
+      // Drawn in the plane of the window: across it is -Z, up it is +Y.
+      twigs.push(new CylinderGeometry(width * 0.6, width, length, 6).rotateX(angle - Math.PI / 2).translate(0, (from[1] + to[1]) / 2, -(from[0] + to[0]) / 2));
+      if (length < 0.13) return;
+      for (const side of [-1, 0.25, 1]) grow(to, angle + side * (0.35 + random() * 0.3), length * (0.62 + random() * 0.16), width * 0.62);
+    };
+    grow([0, 0], 0.35, 0.42, 0.02);
+    this.branch = new Mesh(mergeGeometries(twigs), std(0x05070b, 1));
+    this.branch.castShadow = true;
+    this.branch.position.set(ROOM.x + 0.45, 1.62, WINDOW.near + 0.12);
+    this.root.add(this.branch);
+  }
+
+  /** Lamplight hanging in the air of the open doorway, for something to be a silhouette against. */
+  #shaft() {
+    const slices = 9;
+    const reach = 1.9;
+    const position = [];
+    const coord = [];
+    const index = [];
+    for (let i = 0; i < slices; i++) {
+      const t = i / (slices - 1);
+      const grow = 1 + t * 0.35;
+      const middle = (DOOR.left + DOOR.right) / 2 - t * 0.22;
+      const half = ((DOOR.right - DOOR.left) / 2) * grow;
+      const base = i * 4;
+      for (const [u, v] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        position.push(middle + (u * 2 - 1) * half, v * DOOR.height * (1 - t * 0.12), ROOM.front + 0.06 + t * reach);
+        coord.push(u, v, t);
+      }
+      index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
+    }
+    const geometry = new BufferGeometry();
+    geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3));
+    geometry.setAttribute('coord', new BufferAttribute(new Float32Array(coord), 3));
+    geometry.setIndex(index);
+    this.shaft = new ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: AdditiveBlending,
+      uniforms: { uLight: { value: 0 }, uOpen: { value: 0 } },
+      vertexShader: 'attribute vec3 coord; varying vec3 vC; void main(){ vC = coord; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        varying vec3 vC; uniform float uLight, uOpen;
+        void main(){
+          // The door hangs on the right, so the light widens from the left.
+          float soft = 0.05 + vC.z * 0.28;
+          float across = smoothstep(0.0, soft, vC.x) * smoothstep(uOpen + soft * 0.5, uOpen - soft, vC.x);
+          float up = smoothstep(1.0, 0.94 - vC.z * 0.3, vC.y);
+          float fall = pow(1.0 - vC.z, 1.6);
+          gl_FragColor = vec4(vec3(1.0, 0.52, 0.2) * across * up * fall * uLight * 0.028, 1.0);
+        }`,
+    });
+    const mesh = new Mesh(geometry, this.shaft);
+    mesh.frustumCulled = false;
+    this.root.add(mesh);
   }
 
   /** Moonbeams through the blinds, drifting dust, and plaster that falls from the ceiling. */
@@ -572,8 +644,24 @@ export class Bedroom {
     const open = this.doorOpen ?? 0;
     this.spill.uniforms.uLight.value = light * Math.max(0, 1 - open * 4);
     this.spill.uniforms.uFeet.value = feet;
-    this.hallMaterial.color.setScalar(light * 0.5);
-    this.hallLight.intensity = light * 7;
+    this.hallMaterial.color.setScalar(light * 0.85);
+    this.hallLight.intensity = light * 24;
+    this.shaft.uniforms.uLight.value = light * Math.min(1, open * 3);
+    this.shaft.uniforms.uOpen.value = Math.min(1, open * 1.5);
+  }
+
+  /**
+   * Drains the room as it gets closer: the moon goes behind cloud, and the clock takes over.
+   * @param {number} dread 0 calm .. 1 it has you
+   * @param {number} pulse 0..1, the heartbeat
+   */
+  setDread(dread, pulse) {
+    const level = ([calm, worst]) => MathUtils.lerp(calm, worst, dread);
+    this.ambient.intensity = level(ROOM_LIGHT.ambient);
+    this.moon.intensity = level(ROOM_LIGHT.moon);
+    this.bounce.intensity = level(ROOM_LIGHT.bounce);
+    this.beams.uniforms.uStrength.value = level(ROOM_LIGHT.beams);
+    this.clock.light.intensity = level(ROOM_LIGHT.clock) * (1 + pulse * dread * 0.7);
   }
 
   dropPlaster(on) {
@@ -586,6 +674,7 @@ export class Bedroom {
     this.beams.uniforms.uTime.value = this.time;
     this.dust.uniforms.uTime.value = this.time;
     this.spill.uniforms.uTime.value = this.time;
+    this.branch.rotation.x = Math.sin(this.time * 0.31) * 0.07 + Math.sin(this.time * 0.83) * 0.025;
     if (this.falling) this.plaster.uniforms.uFall.value += dt;
   }
 }

@@ -15,8 +15,8 @@ export class World {
   constructor(models) {
     this.models = models;
     this.scene = new Scene();
-    this.scene.background = new Color(0x020306);
-    this.scene.fog = new FogExp2(0x05070d, 0.045);
+    this.scene.background = new Color(0x010204);
+    this.scene.fog = new FogExp2(0x02040a, 0.06);
     this.rig = new CameraRig();
     this.room = new Bedroom(models);
     this.scene.add(this.room.root);
@@ -47,6 +47,9 @@ export class World {
     // Follows the figure so its face is just readable against the dark.
     this.faceLight = new PointLight(0xa9c4ff, 0, 3.2, 1.6);
     this.scene.add(this.faceLight);
+    // Red from behind and beside, to cut the figure out of the dark.
+    this.rimLight = new PointLight(0xff2410, 0, 2.6, 1.4);
+    this.scene.add(this.rimLight);
     this.reset();
   }
 
@@ -72,6 +75,7 @@ export class World {
     this.tweens = {};
     this.stage = 0;
     this.stageTime = 0;
+    this.dread = 0;
     this.jumpscare = null;
     this.rig.reset();
     this.#show(null);
@@ -133,6 +137,10 @@ export class World {
       this.values[key] = MathUtils.lerp(tween.from, tween.to, smooth(tween.t));
       if (tween.t === 1) delete this.tweens[key];
     }
+    this.dread = MathUtils.damp(this.dread, this.jumpscare ? 1 : this.stage / 5, this.jumpscare ? 12 : 1.6, dt);
+    const beat = (this.time * (1 + this.dread * 0.9)) % 1;
+    const pulse = Math.exp(-beat * 9) + Math.exp(-(((beat - 0.28) * 14) ** 2)) * 0.6;
+    this.room.setDread(this.dread, Math.min(1, pulse));
     this.#apply(dt);
     this.room.update(dt);
     this.models.update(dt);
@@ -152,7 +160,9 @@ export class World {
     const { room, values, time } = this;
     const t = this.stageTime;
     room.setDoor(values.door);
-    room.setHall(values.hall * (0.97 + Math.sin(time * 13) * Math.sin(time * 5.3) * 0.03), values.feet);
+    // A failing bulb: a constant shiver, and every few seconds it nearly dies.
+    const dip = Math.max(0, Math.sin(time * 0.9) * Math.sin(time * 2.3) - 0.72) * 3;
+    room.setHall(values.hall * (0.95 + Math.sin(time * 13) * Math.sin(time * 5.3) * 0.05) * (1 - Math.min(0.75, dip)), values.feet);
 
     // The handle is tried, released, then tried again.
     const cycle = (t % 2.6) / 2.6;
@@ -185,6 +195,7 @@ export class World {
     const { active, time } = this;
     if (!active) {
       this.faceLight.intensity = 0;
+      this.rimLight.intensity = 0;
       return;
     }
     active.position.copy(this.basePosition);
@@ -196,13 +207,15 @@ export class World {
       head.quaternion.copy(headRest).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.sin(time * 0.37) * 0.05 + twitch));
     }
     const facePosition = face.clone().applyQuaternion(active.quaternion).add(active.position);
-    this.faceLight.position.copy(facePosition).lerp(this.rig.home, 0.28).add(new Vector3(0.35, -0.2, 0));
-    this.lightFace(facePosition, 1.3);
+    this.faceLight.position.copy(facePosition).lerp(this.rig.home, 0.28).add(new Vector3(0.42, -0.34, 0));
+    this.lightFace(facePosition, 0.75);
   }
 
   /** Keeps the face equally exposed however close the light is to it. */
   lightFace(facePosition, exposure) {
     this.faceLight.intensity = exposure * this.faceLight.position.distanceTo(facePosition) ** this.faceLight.decay;
+    this.rimLight.position.set(0.5, 0.12, -0.32).applyQuaternion(this.rig.camera.quaternion).add(facePosition);
+    this.rimLight.intensity = exposure * 1.1 * this.dread;
   }
 
   anchor(name) {

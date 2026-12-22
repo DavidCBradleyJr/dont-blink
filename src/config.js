@@ -53,6 +53,15 @@ export const GAME = {
   firstBeatDelay: 4,
 };
 
+/** Light levels as [calm, worst]. The room slides from one to the other as the stages pass. */
+export const ROOM_LIGHT = {
+  ambient: [0.8, 0.42],
+  moon: [9, 3.4],
+  bounce: [6.5, 2.4],
+  beams: [0.075, 0.026],
+  clock: [0.5, 1.5],
+};
+
 /**
  * How dropped-in .glb files are placed. Tripo exports vary in size and facing,
  * so each model is centred, stood on the floor and scaled to fit its slot.
