@@ -1,5 +1,5 @@
-/** Below this a stick is just resting. */
-const DEAD_ZONE = 0.16;
+import { Sticks } from './sticks.js';
+
 /** Radians per second at full tilt, and per pixel of mouse or finger travel. */
 const STICK_TURN = 2.7;
 const KEY_TURN = 2.1;
@@ -36,7 +36,7 @@ export class Input {
     this.padWas = [];
     this.pad = null;
     this.padIndex = null;
-    this.layouts = new Map();
+    this.sticks = new Sticks();
     /** 'keys' | 'pad' | 'touch', whichever was used last, for the prompts. */
     this.device = IS_TOUCH ? 'touch' : 'keys';
 
@@ -169,14 +169,18 @@ export class Input {
       move.y -= this.thumb.dy / THUMB;
     }
     const pad = this.#pad();
-    if (pad) {
-      const [[lx, ly], [rx, ry]] = this.#sticks(pad);
+    this.sticks.learn(pad, dt);
+    if (pad && !this.sticks.lesson) {
+      const [[lx, ly], [rx, ry]] = this.sticks.read(pad);
       move.x += lx;
       move.y -= ly;
       // Squared, so small tilts aim finely.
       look.x -= rx * Math.abs(rx) * STICK_TURN * dt * speed;
       look.y -= ry * Math.abs(ry) * STICK_TURN * 0.7 * dt * speed;
       if (this.isWalking()) {
+        // The d-pad does what the arrow keys do, for a controller whose right stick never gets through.
+        look.x += (down(pad, PAD.left) - down(pad, PAD.right)) * KEY_TURN * dt * speed;
+        move.y += down(pad, PAD.up) - down(pad, PAD.down);
         use ||= down(pad, PAD.a) || down(pad, PAD.rt) || down(pad, PAD.rb);
         blink ||= down(pad, PAD.b) || down(pad, PAD.lt) || down(pad, PAD.lb);
       }
@@ -187,7 +191,7 @@ export class Input {
   /** Whichever controller was touched last, or the only one there is. */
   #pad() {
     const pads = [...(navigator.getGamepads?.() ?? [])].filter((p) => p && p.connected !== false && p.buttons.length >= 4 && p.axes.length >= 2);
-    const busy = pads.find((p) => p.buttons.some(isDown) || this.#sticks(p).flat().some((v) => Math.abs(v) > 0.4));
+    const busy = pads.find((p) => p.buttons.some(isDown) || this.sticks.read(p).flat().some((v) => Math.abs(v) > 0.4));
     if (busy) this.padIndex = busy.index;
     const pad = pads.find((p) => p.index === this.padIndex) ?? pads[0] ?? null;
     this.pad = pad;
@@ -199,20 +203,9 @@ export class Input {
     const now = pad.buttons.map(isDown);
     const was = this.padWas;
     this.padWas = now;
+    if (this.sticks.lesson) return pad;
     for (const [name, i] of Object.entries(PAD)) if (now[i] && !was[i]) this.onMenu(name);
     return pad;
-  }
-
-  /** Left and right stick as [x, y] each. */
-  #sticks(pad) {
-    if (pad.mapping === 'standard') return [stickOf(pad.axes[0], pad.axes[1]), stickOf(pad.axes[2], pad.axes[3])];
-    // An unknown layout can list its triggers among the axes. Those rest at one end, sticks rest in the middle.
-    if (!this.layouts.has(pad.id)) {
-      const [rx = 2, ry = 3] = pad.axes.map((_, i) => i).filter((i) => i > 1 && Math.abs(pad.axes[i]) < 0.5);
-      this.layouts.set(pad.id, [rx, ry]);
-    }
-    const [rx, ry] = this.layouts.get(pad.id);
-    return [stickOf(pad.axes[0], pad.axes[1]), stickOf(pad.axes[rx], pad.axes[ry])];
   }
 
   /**
@@ -228,10 +221,3 @@ export class Input {
 
 const isDown = (button) => button.pressed || button.value > 0.5;
 const down = (pad, i) => Boolean(pad.buttons[i] && isDown(pad.buttons[i]));
-
-function stickOf(x = 0, y = 0) {
-  const tilt = Math.hypot(x, y);
-  if (tilt < DEAD_ZONE) return [0, 0];
-  const scale = Math.min(1, (tilt - DEAD_ZONE) / (1 - DEAD_ZONE)) / tilt;
-  return [x * scale, y * scale];
-}

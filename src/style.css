@@ -103,6 +103,7 @@ output { font-variant-numeric: tabular-nums; color: var(--dim); }
 .debug { white-space: pre-line; margin-top: 1.8rem; font-variant-numeric: tabular-nums; }
 
 #space-help { margin-top: 1rem; }
+#teach-stick { margin-top: 1rem; }
 #calibrate-hint { min-height: 1.4em; font-size: 1.05rem; }
 #settings { touch-action: pan-y; }
 
