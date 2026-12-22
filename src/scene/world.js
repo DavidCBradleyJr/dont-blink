@@ -5,13 +5,19 @@ import { CameraRig } from './cameraRig.js';
 import { buildFigure, buildHand } from './figure.js';
 import { JUMPSCARES } from './jumpscares.js';
 import { CLOSET, ROOM } from './layout.js';
+import { GRIPS } from './grips.js';
 import { findNode } from './models.js';
+import { reach } from './rig.js';
 
 const CALM = { hall: 0, feet: 0, door: 0, closet: 0, window: 0, eyes: 0, hands: 0, shudder: 0, rattle: 0, knob: false, plaster: false, figure: null, look: [0, 0] };
 const EASED = ['hall', 'feet', 'door', 'closet', 'eyes', 'hands'];
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 16));
 /** How much more there is to see by when the player has to find their way around, early in the night and late. */
 const NIGHT_GLOW = [2.6, 1.7];
+/** It throws its weight at whatever it is opening this often, and moves it this far beyond where it had got to. */
+const HEAVE = { seconds: 1.35, door: 0.02, closet: 0.02, window: 0.035 };
+/** How far its head tips over while it pushes. */
+const LEAN = new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), 0.48);
 const damp = MathUtils.damp;
 const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -28,9 +34,11 @@ const DYING = {
 
 /** Everything in 3D: turns stage states from paths.js into a room that moves. */
 export class World {
-  /** @param {object} models @param {(light: string) => void} [onBulbFail] called as each bulb starts to fail */
-  constructor(models, onBulbFail) {
+  /** @param {object} models @param {(light: string) => void} [onBulbFail] called as each bulb starts to fail
+   * @param {(where: string) => void} [onHeave] called each time it throws its weight at something */
+  constructor(models, onBulbFail, onHeave) {
     this.onBulbFail = onBulbFail;
+    this.onHeave = onHeave;
     this.models = models;
     this.scene = new Scene();
     this.scene.background = new Color(0x010204);
@@ -72,14 +80,15 @@ export class World {
 
   /** Sculpts the figures one per frame, so the title screen keeps drawing. */
   async prepareFigures(onProgress) {
-    const poses = ['stand', 'peek', 'crawl', 'lunge'];
+    // Only the rigged figure has arms that can hold on to something.
+    const poses = ['stand', 'peek', 'crawl', 'lunge', ...(this.models.get('figure') ? ['push'] : [])];
     for (const [i, pose] of poses.entries()) {
       const figure = new Group();
       const body = this.models.figure(pose) ?? buildFigure(pose === 'crawl' ? 'lunge' : pose);
       figure.add(body);
       figure.visible = false;
       const { face, tilt = new Vector3(0, 0, 1), mesh, jaw = 0, isModel } = body.userData;
-      figure.userData = { face, tilt, mesh, jaw, head: body.userData.head ?? (isModel ? null : findNode(body, 'head')) };
+      figure.userData = { face, tilt, mesh, jaw, arms: body.userData.arms, head: body.userData.head ?? (isModel ? null : findNode(body, 'head')) };
       if (figure.userData.head) figure.userData.headRest = figure.userData.head.quaternion.clone();
       this.figures[pose] = figure;
       this.scene.add(figure);
@@ -94,6 +103,9 @@ export class World {
     this.stage = 0;
     this.stageTime = 0;
     this.dread = 0;
+    this.heave = 0;
+    this.grip = null;
+    this.facePosition = new Vector3();
     this.dying = new Set();
     this.jumpscare = null;
     this.night = null;
@@ -177,8 +189,12 @@ export class World {
     ease('window', open.window, 7);
     ease('hall', trying === 'door' || open.door > 0 ? NIGHT.hallLight : 0, 2.5);
     ease('feet', trying === 'door' ? 1 : 0, 3);
-    ease('eyes', trying === 'closet' ? MathUtils.smoothstep(open.closet, 0.3, 0.6) : 0, 6);
+    ease('eyes', trying === 'closet' ? this.#closetEyes(open.closet) : 0, 6);
     ease('hands', phase === 'under' ? MathUtils.smoothstep(phaseTime, 1.5, 4.5) : 0, 4);
+    const beat = phaseTime % HEAVE.seconds;
+    this.pushing = trying;
+    this.heave = trying ? Math.exp(-beat * 4.5) * MathUtils.smoothstep(beat, 0, 0.07) : 0;
+    if (trying && beat < dt && phaseTime > dt) this.onHeave?.(trying);
     values.knob = trying === 'door' && open.door < 0.25;
     values.rattle = trying === 'closet' && open.closet < 0.4 ? 1 : 0;
     values.shudder = phase === 'under' ? 1 : 0;
@@ -191,11 +207,20 @@ export class World {
     this.#show(this.#whereabouts(trying, open));
   }
 
+  /** Two points of light behind the slats, until there is a face to see instead. */
+  #closetEyes(open) {
+    return MathUtils.smoothstep(open, 0.12, 0.3) * (this.figures.push ? 1 - MathUtils.smoothstep(open, 0.4, 0.6) : 1);
+  }
+
   /** Where it can be seen from, if anywhere. */
   #whereabouts(trying, open) {
     const { night } = this;
     const flash = 1 - MathUtils.smoothstep(this.shocked.t, 0.15, 0.9);
     const burst = this.shocked.at === trying ? flash : 0;
+    if (trying && this.figures.push && open[trying] > 0.06) {
+      const { face, yaw } = GRIPS[trying](Math.max(open[trying], burst), this.#moved(trying), this.heave);
+      return { pose: 'push', face, yaw, lit: { door: 0.05, closet: 0.03, window: 0.12 }[trying] + burst * 0.3, grip: trying };
+    }
     if (night.phase === 'inside') {
       const [x, z] = night.her;
       const { eye } = this.rig;
@@ -213,7 +238,13 @@ export class World {
     return null;
   }
 
+  /** Where an opening really is this frame, with the last heave on top. */
+  #moved(id) {
+    return this.values[id] + (this.pushing === id ? this.heave * HEAVE[id] : 0);
+  }
+
   startJumpscare(type) {
+    this.pushing = null;
     this.jumpscare = { run: JUMPSCARES[type], t: 0 };
     this.#show({ pose: 'lunge', face: [0, 1, -3] });
   }
@@ -221,6 +252,7 @@ export class World {
   #show(spec) {
     for (const [pose, figure] of Object.entries(this.figures)) figure.visible = pose === spec?.pose;
     this.active = spec ? this.figures[spec.pose] : null;
+    this.grip = spec?.grip ?? null;
     if (!this.active) return;
     const { face, jaw } = this.active.userData;
     this.setJaw(jaw);
@@ -292,8 +324,8 @@ export class World {
   #apply() {
     const { room, values, time } = this;
     const t = this.stageTime;
-    room.setDoor(values.door);
-    room.setWindow(values.window < 0.002 ? 0 : values.window);
+    room.setDoor(this.#moved('door'));
+    room.setWindow(values.window < 0.002 ? 0 : this.#moved('window'));
     // A failing bulb: a constant shiver, and every few seconds it nearly dies.
     const dip = Math.max(0, Math.sin(time * 0.9) * Math.sin(time * 2.3) - 0.72) * 3;
     room.setHall(values.hall * (0.95 + Math.sin(time * 13) * Math.sin(time * 5.3) * 0.05) * (1 - Math.min(0.75, dip)), values.feet);
@@ -304,7 +336,7 @@ export class World {
     room.knob.rotation.z = -turn * 0.75 + (turn > 0.9 ? Math.sin(time * 60) * 0.03 : 0);
 
     const burst = Math.exp(-(t % 3.1) * 3.2);
-    room.setCloset(values.closet, values.rattle ? Math.sin(time * 47) * burst : 0);
+    room.setCloset(this.#moved('closet'), values.rattle ? Math.sin(time * 47) * burst : 0);
     const shake = values.shudder * Math.exp(-(t % 3.4) * 2.6);
     room.bed.position.set(Math.sin(time * 41) * 0.008 * shake, Math.abs(Math.sin(time * 33)) * 0.018 * shake, 0);
     // Felt through the mattress, so only while lying on it.
@@ -315,7 +347,11 @@ export class World {
     this.eyes.visible = values.eyes > 0.01;
     this.eyeGlow.opacity = values.eyes;
     this.eyes.scale.set(1, blink, 1);
-    this.eyes.lookAt(this.rig.eye.x, this.rig.eye.y, this.rig.eye.z);
+    if (this.grip === 'closet') {
+      // In its own head, leaning with it.
+      this.eyes.quaternion.copy(this.active.quaternion).multiply(LEAN);
+      this.eyes.position.set(0, 0.02, 0.012).applyQuaternion(this.eyes.quaternion).add(this.facePosition);
+    } else this.eyes.lookAt(this.rig.eye.x, this.rig.eye.y, this.rig.eye.z);
 
     this.hands.visible = values.hands > 0.01;
     this.hands.position.set(0, 0.665 - (1 - values.hands) * 0.3, -1.8);
@@ -345,12 +381,28 @@ export class World {
       const twitch = time % 5.7 < 0.09 ? 0.16 : 0;
       head.quaternion.copy(headRest).multiply(new Quaternion().setFromAxisAngle(tilt, Math.sin(time * 0.37) * 0.05 + twitch));
     }
+    if (this.grip) {
+      active.updateMatrixWorld(true);
+      const { hands } = GRIPS[this.grip](this.night.open[this.grip], this.#moved(this.grip), this.heave);
+      for (const side of ['left', 'right']) reach(active.userData.arms[side], hands[side]);
+      this.setJaw(jaw + 0.15 + this.heave * 0.35);
+    }
     // Once it is close, its mouth starts to come open, too slowly to be sure of.
     if (this.stage === 4 || this.night?.phase === 'inside') this.setJaw(jaw + MathUtils.smoothstep(this.stageTime, 1, 9) * 0.45);
     const facePosition = face.clone().applyQuaternion(active.quaternion).add(active.position);
-    this.faceLight.position.copy(facePosition).lerp(this.rig.eye, 0.28).add(new Vector3(0.42, -0.34, 0));
+    this.facePosition = facePosition.clone();
+    this.faceLight.position.copy(facePosition).lerp(this.rig.eye, 0.28).add(new Vector3(this.grip === 'door' ? -0.14 : 0.42, -0.34, 0));
     // Down at the foot of the bed that would put it inside the duvet.
     this.faceLight.position.y = Math.max(this.faceLight.position.y, 0.92);
+    if (this.grip && this.grip !== 'window') {
+      // Until its face is in the gap, the hand round the edge is all there is to see.
+      const hidden = 1 - MathUtils.smoothstep(this.night.open[this.grip], 0.35, 0.6);
+      const knuckles = active.userData.arms.right.fingers[1][0].getWorldPosition(new Vector3());
+      const beside = knuckles.clone().lerp(this.rig.eye, 0.3);
+      facePosition.lerp(knuckles, hidden);
+      this.faceLight.position.lerp(beside, hidden);
+      this.lit = Math.max(this.lit, hidden * 0.26);
+    }
     this.lightFace(facePosition, 0.75 * this.lit);
   }
 

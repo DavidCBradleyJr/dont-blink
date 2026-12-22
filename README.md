@@ -36,12 +36,13 @@ On an iPhone or iPad, tap the page first and then press a button: Safari and Chr
 - It tries one way in at a time. Stand close and tap Use fast to shut it: it keeps pushing between taps. Each blink lets it push 12% further. It may burst it open again just as it is about to shut, so keep tapping.
 - Later on it may start without a sound. Look around.
 - Later still, a blink while you are on your feet may let it in behind you. Listen for it and turn round.
+- What is at the door, window or closet has its hands on it. It heaves every second or so, and the thing moves with it.
 - When it is under the bed, get off the floor and stay in bed until it goes.
 - If it gets in, it only moves while you aren't looking. Stare without blinking and it leaves: 4 seconds the first time, longer after that. From its second visit the lights cut out while you stare, and it is nearer when they return.
 - Without a camera your eyes get heavy and shut by themselves every 7 to 10 seconds. Blink first to choose the moment.
 - It gets faster all night, and it never ends. The game over screen keeps your longest time.
 
-The rules are in `src/game/night.js`, and their numbers are `NIGHT`, `BODY` and `WEARY` in `src/config.js`.
+The rules are in `src/game/night.js`, where its hands go is in `src/scene/grips.js`, and their numbers are `NIGHT`, `BODY` and `WEARY` in `src/config.js`.
 
 ## Lie still
 

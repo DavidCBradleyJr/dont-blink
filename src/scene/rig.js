@@ -27,6 +27,12 @@ const POSES = {
     },
     jaw: 0,
   },
+  /** Its weight against something. The arms are placed every frame by `reach`. */
+  push: {
+    turn: { Hips: [0.06, 0, 0], Spine: [0.08, 0, 0.06], Spine1: [0.08, 0, 0.08], Spine2: [0.06, 0, 0.08], Neck: [0.02, 0, 0.1], Head: [-0.24, 0, 0.16] },
+    aim: {},
+    jaw: 0,
+  },
   crawl: {
     turn: { Hips: [0.75, 0, 0], Spine: [0.15, 0, 0], Spine2: [0.1, 0, 0.08], Neck: [-0.4, 0, 0], Head: [-0.62, 0, 0.12] },
     aim: {
@@ -64,7 +70,7 @@ export function prepareRig(group, spec) {
   lightEyes(mesh.material, toFigure, spec.eyes);
 }
 
-/** @param {'stand'|'peek'|'crawl'|'lunge'} name */
+/** @param {'stand'|'peek'|'push'|'crawl'|'lunge'} name */
 export function poseRig(source, name, spec) {
   const pose = POSES[name];
   const figure = clone(source);
@@ -104,8 +110,61 @@ export function poseRig(source, name, spec) {
     body.userData.mesh ??= node;
   });
   body.userData.mesh.morphTargetInfluences[0] = pose.jaw;
+  if (name === 'push') body.userData.arms = { left: arm(figure, 'Left'), right: arm(figure, 'Right') };
   return body;
 }
+
+const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
+
+/** The joints of one arm, and how they were before anything reached for anything. */
+function arm(figure, side) {
+  const joints = ['Arm', 'ForeArm', 'Hand'].map((name) => bone(figure, side + name));
+  const fingers = FINGERS.map((name) => [1, 2, 3].map((i) => bone(figure, `${side}Hand${name}${i}`)));
+  return { joints, fingers, rest: [...joints, ...fingers.flat()].map((node) => [node, node.quaternion.clone()]) };
+}
+
+const at = (node) => node.getWorldPosition(new Vector3());
+
+/**
+ * Puts a hand on something. Everything is in world space, and the figure must already be in place.
+ * @param {ReturnType<typeof arm>} arm
+ * @param {{ knuckles: Vector3, fingers: Vector3, palm: Vector3, elbow: Vector3, curl: number[] }} grip
+ *   knuckles: where the middle knuckle goes. fingers, palm: which way the straight hand points and faces.
+ *   elbow: which way the elbow bends. curl: how far each of the three finger joints folds toward the palm, in radians.
+ */
+export function reach({ joints: [upper, fore, hand], fingers, rest }, { knuckles, fingers: along, palm, elbow, curl }) {
+  for (const [node, quaternion] of rest) node.quaternion.copy(quaternion);
+  upper.updateWorldMatrix(true, true);
+  const middle = fingers[1][0];
+  const wrist = knuckles.clone().addScaledVector(along, -at(middle).distanceTo(at(hand)));
+
+  const shoulder = at(upper);
+  const a = at(fore).distanceTo(shoulder);
+  const b = at(hand).distanceTo(at(fore));
+  const way = wrist.clone().sub(shoulder);
+  const d = MathUtils.clamp(way.length(), Math.abs(a - b) + 0.01, (a + b) * 0.995);
+  way.normalize();
+  const cos = MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
+  const out = elbow.clone().addScaledVector(way, -elbow.dot(way)).normalize();
+  const bend = shoulder.clone().addScaledVector(way, a * cos).addScaledVector(out, a * Math.sqrt(1 - cos * cos));
+  swing(upper, at(fore).sub(shoulder), bend.sub(shoulder));
+  swing(fore, at(hand).sub(at(fore)), shoulder.addScaledVector(way, d).sub(at(fore)));
+
+  swing(hand, at(middle).sub(at(hand)), along);
+  // Then rolled about its own length until the palm faces the right way.
+  const across = () => at(fingers[3][0]).sub(at(fingers[0][0]));
+  const facing = across().cross(along).multiplyScalar(isLeft(hand) ? 1 : -1);
+  facing.addScaledVector(along, -facing.dot(along)).normalize();
+  const roll = Math.atan2(facing.clone().cross(palm).dot(along), facing.dot(palm));
+  rotateInFigure(hand, new Quaternion().setFromAxisAngle(along, roll));
+
+  const axis = along.clone().cross(palm).normalize();
+  for (const joints of fingers) joints.forEach((node, i) => rotateInFigure(node, new Quaternion().setFromAxisAngle(axis, curl[i])));
+}
+
+const isLeft = (node) => shortName(node).startsWith('Left');
+
+const swing = (node, from, to) => rotateInFigure(node, new Quaternion().setFromUnitVectors(from.normalize(), to.normalize()));
 
 const shortName = (node) => node.name.replace(/^mixamorig:?/i, '');
 

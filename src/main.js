@@ -451,7 +451,12 @@ document.addEventListener('visibilitychange', () => {
 async function boot() {
   const models = new ModelLibrary();
   await models.load();
-  world = new World(models, (light) => audio.play('bulb', world.anchor(light === 'hall' ? 'door' : light)));
+  world = new World(models, (light) => audio.play('bulb', world.anchor(light === 'hall' ? 'door' : light)), (where) => {
+    // It gives nothing away when it is trying to be quiet.
+    if (night.quiet) return;
+    const thud = audio.play('slam', world.anchor(where));
+    if (thud) thud.gain.value *= 0.16;
+  });
   view = new View(document.getElementById('view'), world.scene, world.rig.camera);
   const resize = () => {
     view.resize(innerWidth, innerHeight);
