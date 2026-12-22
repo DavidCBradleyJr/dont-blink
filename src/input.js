@@ -18,7 +18,7 @@ const PAD = { a: 0, b: 1, lb: 4, rb: 5, lt: 6, rt: 7, start: 9, up: 12, down: 13
 
 /**
  * Keyboard and mouse, controller, and touch, folded into one answer per frame:
- * where to walk, how far to turn, and whether Use and Blink are held.
+ * where to walk, how far to turn, how many times Use was pressed, and whether Blink is held.
  */
 export class Input {
   /**
@@ -29,8 +29,9 @@ export class Input {
     Object.assign(this, { canvas, stick, isWalking, onMenu });
     this.keys = new Set();
     this.turned = { x: 0, y: 0 };
-    this.mouseUse = false;
-    this.held = { use: false, blink: false };
+    /** Presses of Use since the last frame, so that fast tapping never falls between two frames. */
+    this.taps = 0;
+    this.blinking = false;
     this.thumb = null;
     this.gaze = null;
     this.padWas = [];
@@ -45,6 +46,7 @@ export class Input {
       if (!(event.code in MOVE_KEYS || event.code in TURN_KEYS || USE_KEYS.includes(event.code))) return;
       event.preventDefault();
       this.device = 'keys';
+      if (USE_KEYS.includes(event.code) && !this.keys.has(event.code)) this.taps++;
       this.keys.add(event.code);
     });
     addEventListener('keyup', (event) => this.keys.delete(event.code));
@@ -53,10 +55,9 @@ export class Input {
     // Mouse: the first click takes the pointer, after that it is Use.
     canvas.addEventListener('mousedown', (event) => {
       if (event.button !== 0 || !isWalking() || this.device === 'touch') return;
-      if (this.locked) this.mouseUse = true;
+      if (this.locked) this.taps++;
       else this.lock();
     });
-    addEventListener('mouseup', () => (this.mouseUse = false));
     addEventListener('mousemove', (event) => {
       if (!this.locked || !isWalking()) return;
       // Browsers can report one huge jump as the pointer is taken.
@@ -103,13 +104,12 @@ export class Input {
         if (event.pointerId === this.gaze?.id) this.gaze = null;
       });
     }
-    for (const [name, button] of Object.entries({ use, blink })) {
-      button.addEventListener('pointerdown', (event) => {
-        button.setPointerCapture(event.pointerId);
-        this.held[name] = true;
-      });
-      for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) button.addEventListener(type, () => (this.held[name] = false));
-    }
+    use.addEventListener('pointerdown', () => this.taps++);
+    blink.addEventListener('pointerdown', (event) => {
+      blink.setPointerCapture(event.pointerId);
+      this.blinking = true;
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) blink.addEventListener(type, () => (this.blinking = false));
   }
 
   get locked() {
@@ -128,8 +128,8 @@ export class Input {
 
   release() {
     this.keys.clear();
-    this.mouseUse = false;
-    this.held = { use: false, blink: false };
+    this.taps = 0;
+    this.blinking = false;
     this.thumb = this.gaze = null;
     this.turned = { x: 0, y: 0 };
     this.#drawStick();
@@ -154,15 +154,13 @@ export class Input {
     const move = { x: 0, y: 0 };
     const look = { x: this.turned.x * speed, y: this.turned.y * speed };
     this.turned = { x: 0, y: 0 };
-    let use = this.mouseUse || this.held.use;
-    let { blink } = this.held;
+    let blink = this.blinking;
     for (const key of this.keys) {
       if (MOVE_KEYS[key]) {
         move.x += MOVE_KEYS[key][0];
         move.y += MOVE_KEYS[key][1];
       }
       if (TURN_KEYS[key]) look.x += TURN_KEYS[key] * KEY_TURN * dt * speed;
-      if (USE_KEYS.includes(key)) use = true;
     }
     if (this.thumb) {
       move.x += this.thumb.dx / THUMB;
@@ -181,11 +179,12 @@ export class Input {
         // The d-pad does what the arrow keys do, for a controller whose right stick never gets through.
         look.x += (down(pad, PAD.left) - down(pad, PAD.right)) * KEY_TURN * dt * speed;
         move.y += down(pad, PAD.up) - down(pad, PAD.down);
-        use ||= down(pad, PAD.a) || down(pad, PAD.rt) || down(pad, PAD.rb);
         blink ||= down(pad, PAD.b) || down(pad, PAD.lt) || down(pad, PAD.lb);
       }
     }
-    return { move, look, use, blink };
+    const { taps } = this;
+    this.taps = 0;
+    return { move, look, taps, blink };
   }
 
   /** Whichever controller was touched last, or the only one there is. */
@@ -204,6 +203,8 @@ export class Input {
     const was = this.padWas;
     this.padWas = now;
     if (this.sticks.lesson) return pad;
+    // Before the menu hears of it, so the press that starts a night is not also the first one in it.
+    if (this.isWalking()) this.taps += [PAD.a, PAD.rt, PAD.rb].filter((i) => now[i] && !was[i]).length;
     for (const [name, i] of Object.entries(PAD)) if (now[i] && !was[i]) this.onMenu(name);
     return pad;
   }

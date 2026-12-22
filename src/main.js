@@ -47,8 +47,8 @@ const state = {
   /** The lights cut out until this time, to hide it coming in or going. */
   cutUntil: 0,
   now: 0,
-  /** Use has to be let go of before it can get the player in or out of bed again. */
-  useWas: true,
+  /** Until this many seconds into the night, taps meant for a door that has just shut do nothing else. */
+  busyUntil: 0,
   fade: 0,
 };
 
@@ -117,9 +117,22 @@ const night = new Night({
     ui.warn(where);
   },
   onChange(which) {
-    state.cutUntil = state.now + 240;
+    if (which === 'shove') {
+      world.shock(night.target);
+      return;
+    }
+    if (which === 'found') {
+      world.shock();
+      audio.play('sting');
+      audio.play('gasp', world.anchor('her'));
+      ui.warn('in');
+      return;
+    }
+    // Long enough in the dark, mid-stare, to know it is moving.
+    state.cutUntil = state.now + (which === 'cut' ? 420 : 240);
     audio.play('bulb', world.anchor('her'));
-    ui.warn(which);
+    if (which === 'cut') audio.play('croak', world.anchor('her'));
+    else ui.warn(which);
   },
   onCaught({ how }) {
     jumpscare(how === 'under' ? 'floor' : 'loom');
@@ -197,7 +210,7 @@ function fail(error) {
 
 function play() {
   state.game = ui.settings.game;
-  Object.assign(state, { useWas: true, cutUntil: 0, seconds: 0, blinks: 0, fade: 0, lid: 1, darkUntil: performance.now() + 350 });
+  Object.assign(state, { busyUntil: 0, cutUntil: 0, seconds: 0, blinks: 0, fade: 0, lid: 1, darkUntil: performance.now() + 350 });
   detector.reset();
   portrait.clear();
   // During the calm at the start, so nothing waits for it.
@@ -271,13 +284,23 @@ function readEyes(now) {
 function walk(dt, held) {
   if (body.update(dt, held, world.obstacles)) audio.play('footstep');
   const target = body.target(night.open);
-  const pressed = held.use && !state.useWas;
-  state.useWas = held.use;
-  if (pressed && target === 'up') body.getUp();
-  else if (pressed && target === 'bed') body.getIn();
-  const shutting = held.use && night.open[target] > 0 ? target : null;
-  ui.prompt(target, input.device);
-  night.update(dt, { x: body.x, z: body.z, yaw: body.yaw, inBed: body.inBed, shutting, eyesShut: detector.closed });
+  const shuts = night.open[target] > 0;
+  const busy = state.seconds < state.busyUntil;
+  if (held.taps && (shuts || busy)) state.busyUntil = state.seconds + 0.6;
+  if (held.taps && !shuts && !busy) {
+    if (target === 'up') body.getUp();
+    else if (target === 'bed') body.getIn();
+  }
+  const shutting = held.taps && shuts ? target : null;
+  if (shutting) {
+    world.thump();
+    const thud = audio.play('slam', world.anchor(target));
+    if (thud) thud.gain.value *= 0.22;
+    if (input.device === 'touch') navigator.vibrate?.(12);
+  }
+  // Out of the way while they push, since that is when it shows its face. A finger still needs its button.
+  ui.prompt(busy && !(shuts && input.device === 'touch') ? null : target, input.device);
+  night.update(dt, { x: body.x, z: body.z, yaw: body.yaw, inBed: body.inBed, shutting, taps: held.taps, eyesShut: detector.closed });
   const stage = Math.round(night.danger * 5);
   if (night.running && stage !== audio.stage) audio.setStage(stage);
 }

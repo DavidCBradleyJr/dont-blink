@@ -132,31 +132,46 @@ export const MODELS = {
 /** The get-up game. Times are in seconds, distances in metres. Opening amounts run from 0 shut to 1, when it gets in. */
 export const NIGHT = {
   /** Everything marked [first, worst] slides from one to the other over this long. */
-  rampSeconds: 150,
+  rampSeconds: 110,
   /** After that, how much faster it gets over each further stretch that long. */
   haste: 0.7,
   /** Light in the hallway behind the door, 0 off to 1 lit. Enough to show feet under it, and no more. */
   hallLight: 0.04,
   /** Quiet before the first try, and between tries. */
-  firstWait: 5,
-  wait: [5, 1.1],
+  firstWait: 4,
+  wait: [3.4, 0.7],
   /** How long it takes to get a door, a window or the closet open if nobody stops it. */
-  openSeconds: [17, 6],
-  /** How long the player takes to shut one from fully open, and how much its pushing back slows that. */
-  shutSeconds: 1.15,
-  resist: [0, 0.4],
+  openSeconds: [12.5, 4.8],
+  /** How far each tap of Use shuts one, and how much of that it takes back by pushing. */
+  tap: 0.13,
+  resist: [0, 0.3],
   /** How far each blink lets it push. */
-  blinkPush: 0.1,
+  blinkPush: 0.12,
   /** From this time on it may leave something half open and try somewhere else. */
-  feintAfter: 40,
+  feintAfter: 25,
   feintChance: 0.35,
+  /** From this time on it may start without a sound, and is only heard once the gap is this wide. */
+  quietAfter: 40,
+  quietChance: 0.4,
+  quietUntil: 0.35,
+  /** From this time on it may throw itself at a door just before it shuts, bursting it open by this much. */
+  shoveAfter: 15,
+  shoveChance: 0.35,
+  shove: 0.75,
+  /**
+   * From this time on a blink on the player's feet may find it already in the room, somewhere they aren't
+   * looking, at least `far` away. It waits `grace` seconds, then comes at `pace` times its speed until seen.
+   */
+  slip: { after: 50, every: 35, chance: 0.4, far: 1.4, grace: 2, pace: 0.7 },
   /** Under the bed: seconds to get off the floor, how long it stays once the player has, and what a blink costs. */
-  under: { chance: 0.2, deadline: [8, 4.5], leaves: 3.2, blinkCost: 0.7 },
+  under: { chance: 0.2, deadline: [6.5, 3.8], leaves: 3.2, blinkCost: 0.7 },
   /**
    * Inside the room it only moves while it isn't being looked at. Staring without a break for
    * `stare` seconds drives it out, and that takes `stareMore` longer each time, up to `stareMax`.
+   * From its second visit the lights cut out mid-stare, up to `cuts` times, and it is `cutStep` nearer
+   * when they return. That alone never brings it closer than `cutStop`.
    */
-  inside: { stare: 4, stareMore: 1.5, stareMax: 10, grace: 0.7, speed: [0.7, 1.3], blinkStep: 0.6, reach: 0.8, view: 0.5 },
+  inside: { stare: 4, stareMore: 1.5, stareMax: 10, grace: 0.7, speed: [0.7, 1.3], blinkStep: 0.6, reach: 0.8, view: 0.5, cuts: 2, cutStep: 0.7, cutStop: 1.15 },
 };
 
 /** The player on their feet. */

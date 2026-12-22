@@ -4,7 +4,7 @@ import { PATHS } from '../game/paths.js';
 const $ = (id) => document.getElementById(id);
 const STORE = 'dont-blink';
 
-const DEFAULTS = { game: 'out', look: 1, captions: false, best: 0, path: 'random', threshold: 0.5, volume: 0.8, clip: false, photo: true };
+const DEFAULTS = { game: 'out', look: 1, captions: false, longest: 0, path: 'random', threshold: 0.5, volume: 0.8, clip: false, photo: true };
 
 function loadSettings() {
   try {
@@ -22,7 +22,7 @@ const LEDES = {
   still: 'It’s 3:00 AM. Every time your eyes close, it gets closer.',
 };
 
-/** Said the first time each thing happens in a run, or every time with the setting on. */
+/** Said the first time each thing happens in a visit, or every time with the setting on. */
 const WARNINGS = {
   door: 'Something is at the door. Shut it out.',
   window: 'Something is at the window. Shut it out.',
@@ -31,12 +31,12 @@ const WARNINGS = {
   in: 'It’s inside. Stare at it. Don’t blink.',
   out: 'It’s gone. It will be back.',
 };
-const PROMPTS = { up: 'Get up', bed: 'Get in bed', door: 'Hold the door shut', window: 'Pull the window down', closet: 'Hold the closet shut' };
+const PROMPTS = { up: 'Get up', bed: 'Get in bed', door: 'Tap to push the door shut', window: 'Tap to pull the window down', closet: 'Tap to push the closet shut' };
 const HOLDS = ['door', 'window', 'closet'];
 const CONTROLS = {
-  keys: 'WASD to walk, mouse or arrows to turn, E to use.',
-  pad: 'Left stick to walk, right stick to turn, A to use.',
-  touch: 'Left thumb to walk, right thumb to turn.',
+  keys: 'WASD to walk, mouse or arrows to turn. Tap E fast to shut things.',
+  pad: 'Left stick to walk, right stick to turn. Tap A fast to shut things.',
+  touch: 'Left thumb to walk, right thumb to turn. Tap the button fast to shut things.',
 };
 const BLINKS = { keys: 'Space to blink before your eyes do it for you.', pad: 'B to blink before your eyes do it for you.', touch: 'Blink before your eyes do it for you.' };
 
@@ -182,7 +182,6 @@ export class UI {
 
   /** Says how to play, for whichever controls are in the player's hands. @param {'camera'|'space'} mode */
   newNight(mode) {
-    this.warned.clear();
     document.body.classList.toggle('no-camera', mode !== 'camera');
     this.blinkHint = mode !== 'camera';
   }
@@ -290,10 +289,10 @@ export class UI {
     $('over-name').textContent = epitaph;
     $('over-stats').textContent = `You lasted ${duration(seconds)} and blinked ${blinks === 1 ? 'once' : `${blinks} times`}.`;
     if (shuts !== null) {
-      const { best } = this.settings;
+      const { longest: best } = this.settings;
       const record = seconds > best && best > 0 ? 'That’s your longest night.' : best > seconds ? `Your longest is ${duration(best)}.` : '';
       $('over-stats').textContent = `You kept it out for ${duration(seconds)} and ${shuts ? `shut ${plural(shuts, 'thing')} in its face` : 'never shut a thing'}. ${record}`;
-      if (seconds > best) this.set('best', seconds);
+      if (seconds > best) this.set('longest', seconds);
     }
     $('retry').focus({ preventScroll: true });
   }
