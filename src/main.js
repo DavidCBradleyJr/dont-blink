@@ -21,6 +21,7 @@ const detector = new BlinkDetector();
 let world;
 let view;
 let tracker;
+let wakeLock;
 
 const state = {
   screen: 'loading',
@@ -130,11 +131,23 @@ function play() {
   world.room.clock.set(0);
   ui.blinks(0);
   setScreen('playing');
+  stayAwake();
   audio.startRoom();
   director.start(ui.settings.path);
 }
 
+/** Stops a phone dimming mid-run, since a webcam player never touches the screen. */
+async function stayAwake() {
+  if (!navigator.wakeLock || (wakeLock && !wakeLock.released)) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+  } catch {
+    // Refused on low battery. The game still works.
+  }
+}
+
 function toTitle() {
+  wakeLock?.release();
   director.stop();
   audio.stopRoom();
   world.reset();
@@ -228,12 +241,36 @@ addEventListener('keyup', (event) => {
   state.space = false;
 });
 addEventListener('blur', () => (state.space = false));
+
+// Touch: hold anywhere on the room to close your eyes.
+let finger = null;
+addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse' || finger !== null || event.target.closest('button, aside')) return;
+  if (state.screen !== 'playing' || ui.settingsOpen) return;
+  finger = event.pointerId;
+  state.space = true;
+});
+for (const type of ['pointerup', 'pointercancel']) {
+  addEventListener(type, (event) => {
+    if (event.pointerId !== finger) return;
+    finger = null;
+    state.space = false;
+  });
+}
+addEventListener('contextmenu', (event) => {
+  if (finger !== null) event.preventDefault();
+});
 addEventListener('pointermove', (event) => {
+  if (event.pointerType !== 'mouse') return;
   world?.rig.pointer((event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1);
 });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) audio.suspend();
-  else if (!state.paused) audio.resume();
+  else {
+    if (!state.paused) audio.resume();
+    // Hiding the tab drops the lock.
+    if (state.screen === 'playing') stayAwake();
+  }
 });
 
 async function boot() {
@@ -244,6 +281,7 @@ async function boot() {
   const resize = () => {
     view.resize(innerWidth, innerHeight);
     world.rig.resize(innerWidth / innerHeight);
+    world.room.setUpright(world.rig.upright);
   };
   resize();
   addEventListener('resize', resize);

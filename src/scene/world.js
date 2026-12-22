@@ -196,7 +196,7 @@ export class World {
       head.quaternion.copy(headRest).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.sin(time * 0.37) * 0.05 + twitch));
     }
     const facePosition = face.clone().applyQuaternion(active.quaternion).add(active.position);
-    this.faceLight.position.copy(facePosition).lerp(this.rig.home, 0.28).add(new Vector3(0.35, 0.22, 0));
+    this.faceLight.position.copy(facePosition).lerp(this.rig.home, 0.28).add(new Vector3(0.35, -0.2, 0));
     this.lightFace(facePosition, 1.3);
   }
 

@@ -13,7 +13,9 @@ npm test         # blink rules and scare paths
 npm run build    # static site in dist/
 ```
 
-The camera only works on `localhost` or `https`. Without one, choose **Test with Spacebar** and hold Space to close your eyes.
+The camera only works on `localhost` or `https`. Without one, choose **Test with Spacebar** and hold Space to close your eyes. On a phone, that option is **Play by touch**: hold the screen instead.
+
+Every merge to `main` runs the tests and deploys to https://davidcbradleyjr.github.io/dont-blink/.
 
 ## Rules
 

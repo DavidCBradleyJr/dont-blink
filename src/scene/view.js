@@ -5,6 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
+const isTouch = matchMedia('(pointer: coarse)').matches;
+
 /** Grain, vignette, a little lens fringe, and the player's eyelids. */
 const LensShader = {
   uniforms: {
@@ -57,7 +59,7 @@ export class View {
     this.composer.addPass(new OutputPass());
     this.lens = new ShaderPass(LensShader);
     this.composer.addPass(this.lens);
-    this.maxRatio = Math.min(window.devicePixelRatio || 1, 2);
+    this.maxRatio = Math.min(window.devicePixelRatio || 1, isTouch ? 1.5 : 2);
     this.ratio = this.maxRatio;
     this.slow = 0;
     this.frames = 0;

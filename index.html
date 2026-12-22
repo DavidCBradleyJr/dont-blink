@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <!-- The page may only talk to its own origin: webcam frames, and MediaPipe's usage metrics, stay here. -->
     <meta http-equiv="Content-Security-Policy" content="connect-src 'self' ws: data: blob:" />
     <meta name="theme-color" content="#020306" />
@@ -20,6 +20,7 @@
           <button class="primary" id="start-camera">Allow camera to begin</button>
           <button class="quiet" id="start-space">Test with Spacebar</button>
         </div>
+        <p class="hint" id="space-help">In Spacebar mode, hold Space to close your eyes.</p>
         <p class="error" id="title-error" role="alert"></p>
         <p class="fine">Your video stays on this device. Contains loud sounds and a jumpscare. Headphones help.</p>
       </section>

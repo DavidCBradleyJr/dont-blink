@@ -14,6 +14,9 @@ function loadSettings() {
   }
 }
 
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const HOLD = isTouch ? 'hold the screen' : 'hold Space';
+
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 function duration(seconds) {
@@ -28,6 +31,10 @@ export class UI {
     this.on = on;
     this.settings = loadSettings();
     this.video = $('webcam');
+    if (isTouch) {
+      $('start-space').textContent = 'Play by touch';
+      $('space-help').textContent = 'By touch, hold the screen to close your eyes.';
+    }
 
     $('start-camera').addEventListener('click', () => on.start('camera'));
     $('start-space').addEventListener('click', () => on.start('space'));
@@ -147,8 +154,8 @@ export class UI {
     $('meter-hint').textContent =
       mode === 'camera'
         ? 'The bar should pass the red mark only when your eyes are shut. Lower the threshold if blinks are missed.'
-        : 'Starts working once the camera is on. In Spacebar mode, hold Space to close your eyes.';
-    const camera = mode === 'camera' ? `Raw score ${tracker.raw.toFixed(2)}, open-eye baseline ${tracker.baseline.toFixed(2)}` : 'Input: Spacebar';
+        : `Starts working once the camera is on. Without it, ${HOLD} to close your eyes.`;
+    const camera = mode === 'camera' ? `Raw score ${tracker.raw.toFixed(2)}, open-eye baseline ${tracker.baseline.toFixed(2)}` : `Input: ${isTouch ? 'Touch' : 'Spacebar'}`;
     const stage = director.path ? `\n${director.path.name}, stage ${director.stage} of ${GAME.lastStage}` : '';
     $('debug').textContent = camera + stage;
   }

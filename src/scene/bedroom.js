@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group,
-  HemisphereLight, InstancedMesh, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
+  HemisphereLight, InstancedMesh, LatheGeometry, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
   PlaneGeometry, Points, ShaderMaterial, SphereGeometry, SpotLight, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { AlarmClock } from './clock.js';
@@ -272,9 +272,9 @@ export class Bedroom {
 
     // Duvet: a grid draped over the mattress, with the player's legs under it.
     const nu = 110;
-    const nv = 120;
+    const nv = 160;
     const reach = 1.2;
-    const start = -0.12;
+    const start = 0.45;
     const end = foot - 0.3;
     const position = [];
     const uv = [];
@@ -323,8 +323,9 @@ export class Bedroom {
 
   #nightstand() {
     const stand = new Group();
-    stand.position.set(1.16, 0, -1.5);
+    this.nightstand = stand;
     stand.rotation.y = -0.5;
+    this.setUpright(0);
     this.root.add(stand);
     const model = this.models.get('nightstand');
     let top = 0.6;
@@ -545,6 +546,11 @@ export class Bedroom {
     points.frustumCulled = false;
     this.root.add(points);
     return material;
+  }
+
+  /** Slides the nightstand toward the foot of the bed on narrow screens, to keep the clock in view. */
+  setUpright(upright) {
+    this.nightstand.position.set(MathUtils.lerp(1.16, 1.06, upright), 0, MathUtils.lerp(-1.5, -2.0, upright));
   }
 
   /** @param {number} open 0 shut, 1 wide */
