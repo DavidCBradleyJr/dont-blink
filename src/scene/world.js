@@ -55,13 +55,14 @@ export class World {
 
   /** Sculpts the figures one per frame, so the title screen keeps drawing. */
   async prepareFigures(onProgress) {
-    const poses = ['stand', 'peek', 'lunge'];
+    const poses = ['stand', 'peek', 'crawl', 'lunge'];
     for (const [i, pose] of poses.entries()) {
       const figure = new Group();
-      const body = this.models.get(`figure_${pose}`) ?? buildFigure(pose);
+      const body = this.models.figure(pose) ?? buildFigure(pose === 'crawl' ? 'lunge' : pose);
       figure.add(body);
       figure.visible = false;
-      figure.userData = { face: body.userData.face, head: body.userData.isModel ? null : findNode(body, 'head') };
+      const { face, tilt = new Vector3(0, 0, 1), mesh, jaw = 0, isModel } = body.userData;
+      figure.userData = { face, tilt, mesh, jaw, head: body.userData.head ?? (isModel ? null : findNode(body, 'head')) };
       if (figure.userData.head) figure.userData.headRest = figure.userData.head.quaternion.clone();
       this.figures[pose] = figure;
       this.scene.add(figure);
@@ -110,7 +111,8 @@ export class World {
     for (const [pose, figure] of Object.entries(this.figures)) figure.visible = pose === spec?.pose;
     this.active = spec ? this.figures[spec.pose] : null;
     if (!this.active) return;
-    const { face } = this.active.userData;
+    const { face, jaw } = this.active.userData;
+    this.setJaw(jaw);
     const at = new Vector3(...(spec.face ?? spec.feet));
     const eye = this.rig.home;
     const yaw = spec.yaw ?? Math.atan2(eye.x - at.x, eye.z - at.z);
@@ -201,21 +203,32 @@ export class World {
     active.position.copy(this.basePosition);
     active.position.y += Math.sin(time * 1.1) * 0.004;
     active.quaternion.copy(this.baseRotation).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.sin(time * 0.5) * 0.008));
-    const { head, headRest, face } = active.userData;
+    const { head, headRest, face, tilt, jaw } = active.userData;
     if (head) {
       const twitch = time % 5.7 < 0.09 ? 0.16 : 0;
-      head.quaternion.copy(headRest).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.sin(time * 0.37) * 0.05 + twitch));
+      head.quaternion.copy(headRest).multiply(new Quaternion().setFromAxisAngle(tilt, Math.sin(time * 0.37) * 0.05 + twitch));
     }
+    // Once it is close, its mouth starts to come open, too slowly to be sure of.
+    if (this.stage === 4) this.setJaw(jaw + MathUtils.smoothstep(this.stageTime, 1, 9) * 0.45);
     const facePosition = face.clone().applyQuaternion(active.quaternion).add(active.position);
     this.faceLight.position.copy(facePosition).lerp(this.rig.home, 0.28).add(new Vector3(0.42, -0.34, 0));
+    // Down at the foot of the bed that would put it inside the duvet.
+    this.faceLight.position.y = Math.max(this.faceLight.position.y, 0.92);
     this.lightFace(facePosition, 0.75);
+  }
+
+  /** @param {number} open 0 as sculpted, 1 unhinged. Only the rigged figure has a jaw to open. */
+  setJaw(open) {
+    const mesh = this.active?.userData.mesh;
+    if (mesh) mesh.morphTargetInfluences[0] = open;
   }
 
   /** Keeps the face equally exposed however close the light is to it. */
   lightFace(facePosition, exposure) {
     this.faceLight.intensity = exposure * this.faceLight.position.distanceTo(facePosition) ** this.faceLight.decay;
     this.rimLight.position.set(0.5, 0.12, -0.32).applyQuaternion(this.rig.camera.quaternion).add(facePosition);
-    this.rimLight.intensity = exposure * 1.1 * this.dread;
+    // Fades near the ceiling, where it would show up as a lamp instead of an edge.
+    this.rimLight.intensity = exposure * 1.1 * this.dread * MathUtils.smoothstep(ROOM.height - this.rimLight.position.y, 0.15, 0.9);
   }
 
   anchor(name) {

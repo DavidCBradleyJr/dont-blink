@@ -5,6 +5,7 @@ Files that are not here are never requested.
 
 | File | Used for |
 | --- | --- |
+| `figure.glb` | The intruder in every scare. Rigged, and posed in `src/scene/rig.js` |
 | `figure_peek.glb` | Leaning around the bedroom door |
 | `figure_stand.glb` | Standing in the room, at the foot of the bed, beside the pillow |
 | `figure_lunge.glb` | Crawling onto the bed, and every jumpscare |
@@ -13,6 +14,9 @@ Files that are not here are never requested.
 | `chair.glb` | Chair in the corner |
 | `wardrobe.glb` | The closet on the left wall |
 
+The three `figure_*` files are optional. Each one replaces `figure.glb` for its own scares only.
+
+- `figure.glb` needs a skeleton with Mixamo bone names (Tripo: rig as biped, spec `mixamo`). If you swap it, re-measure `eyes` and `jaw` under `figure` in `src/config.js`.
 - Models are centred, stood on the floor and scaled to fit automatically.
 - The front should face +Z. If it doesn't, set `rotationY` for that model in `src/config.js`.
 - Name a node `head` in a figure to aim jumpscares exactly at its face. Otherwise tune `face` in `src/config.js`.

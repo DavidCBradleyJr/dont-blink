@@ -85,7 +85,7 @@ export const PATHS = {
         loop: { cue: 'breath', every: [2.4, 3.8], at: 'foot' },
       },
       {
-        state: { look: [0, -0.02], figure: { pose: 'lunge', face: [0.04, 1.14, -1.1], pitch: 0.5, roll: -0.14 } },
+        state: { look: [0, -0.02], figure: { pose: 'crawl', face: [0.04, 1.14, -1.1], roll: -0.1 } },
         cues: [['rustle', 0, 'foot'], ['shudder', 0.1, 'foot'], ['whisper', 0.8, 'foot']],
         loop: { cue: 'whisper', every: [2, 3], at: 'foot' },
       },

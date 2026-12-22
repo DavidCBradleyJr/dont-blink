@@ -59,7 +59,7 @@ export const ROOM_LIGHT = {
   moon: [9, 3.4],
   bounce: [6.5, 2.4],
   beams: [0.075, 0.026],
-  clock: [0.5, 1.5],
+  clock: [0.5, 1.15],
 };
 
 /**
@@ -73,6 +73,15 @@ export const ROOM_LIGHT = {
  *         corner). Jumpscares aim this point at the camera. A node named "head" wins.
  */
 export const MODELS = {
+  /**
+   * One rigged figure, posed in code for every scare (see src/scene/rig.js). The three files below replace it.
+   * `eyes` and `jaw` are measured in metres on the fitted figure: x its left, y up, z forward.
+   */
+  figure: {
+    fit: 'height', size: [1, 2.0, 1], rotationY: -Math.PI / 2,
+    eyes: [[-0.048, 1.842, 0.115], [0.035, 1.842, 0.115]],
+    jaw: { mouth: 1.768, stretch: 0.03, throat: [1.6, 1.66], depth: [0.02, 0.1], halfWidth: 0.09, drop: 0.09 },
+  },
   figure_peek: { fit: 'height', size: [1, 1.95, 1], rotationY: 0, face: [0.5, 0.91, 0.75] },
   figure_stand: { fit: 'height', size: [1, 2.0, 1], rotationY: 0, face: [0.5, 0.92, 0.75] },
   figure_lunge: { fit: 'height', size: [1, 1.75, 1.6], rotationY: 0, face: [0.5, 0.88, 0.7] },

@@ -25,6 +25,9 @@ function faceToCamera(world, x, y, distance, roll, exposure) {
   world.lightFace(point, exposure);
 }
 
+/** Hangs a moment too long as it was, then tears open. */
+const unhinge = (t) => easeOut((t - 0.1) / 0.22) * 0.9 + smooth((t - 0.5) / 1) * 0.35;
+
 const jitter = (t, amount) => Math.sin(t * 71) * amount + Math.sin(t * 113 + 1) * amount * 0.6;
 
 /** Each runs every frame with seconds since stage 5 began. */
@@ -33,9 +36,10 @@ export const JUMPSCARES = {
   loom(world, t) {
     const hit = easeOut(t / 0.17);
     world.rig.override = { offset: new Vector3(0, 0, hit * 0.06), yaw: 0, pitch: 0.12 * hit, roll: 0 };
+    world.setJaw(unhinge(t));
     if (t < 0.5) world.rig.shake = Math.max(world.rig.shake, 1.25);
-    const distance = MathUtils.lerp(1.5, 0.27, hit) - smooth((t - 0.5) / 1.0) * 0.09;
-    faceToCamera(world, jitter(t, 0.006), 0.015 + jitter(t + 3, 0.005), distance, 0.12 + jitter(t + 7, 0.03), 1.5 + hit * 2);
+    const distance = MathUtils.lerp(1.5, 0.36, hit) - smooth((t - 0.5) / 1.0) * 0.08;
+    faceToCamera(world, jitter(t, 0.006), 0.03 + jitter(t + 3, 0.005), distance, 0.12 + jitter(t + 7, 0.03), 1.5 + hit * 2);
   },
 
   /** Seizes the player, then hauls them off the foot of the bed. */
@@ -48,9 +52,10 @@ export const JUMPSCARES = {
       pitch: 0.05 * hit + pull * 0.42,
       roll: pull * 0.75,
     };
+    world.setJaw(unhinge(t));
     if (t < 0.45) world.rig.shake = Math.max(world.rig.shake, 1.2);
     else world.rig.shake = Math.max(world.rig.shake, 0.55);
-    faceToCamera(world, jitter(t, 0.007), 0.0 + jitter(t + 2, 0.005), MathUtils.lerp(1.0, 0.36, hit), -0.2 + jitter(t + 5, 0.03), 1.5 + hit * 1.6);
+    faceToCamera(world, jitter(t, 0.007), 0.03 + jitter(t + 2, 0.005), MathUtils.lerp(1.0, 0.36, hit), -0.2 + jitter(t + 5, 0.03), 1.5 + hit * 1.6);
   },
 
   /** The player looks up a moment too late. It hangs upside down from the ceiling. */
@@ -58,6 +63,7 @@ export const JUMPSCARES = {
     const up = smooth(t / 0.3);
     const fall = clamp01((t - 0.32) / 0.2) ** 2;
     world.rig.override = { offset: new Vector3(0, 0, 0), yaw: 0.05 * up, pitch: up * 1.0, roll: 0 };
+    world.setJaw(unhinge(t - 0.3));
     if (t > 0.42 && t < 0.95) world.rig.shake = Math.max(world.rig.shake, 1.25);
     const distance = MathUtils.lerp(1.55, 0.36, fall) - smooth((t - 0.9) / 1.0) * 0.08;
     const roll = Math.PI + 0.1 + jitter(t, 0.03) * fall;
