@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BlinkDetector, baselineFrom, normalizeClosure } from './blinkDetector.js';
+import { BlinkDetector, baselineFrom, closedScoreAt, normalizeClosure } from './blinkDetector.js';
 
 /** Runs a closure of `ms` sampled every `step` ms and totals the events. */
 function close(detector, ms, step = 1000 / 60, start = 0) {
@@ -52,6 +52,13 @@ describe('calibration', () => {
   it('ignores a blink during calibration', () => {
     const samples = [...Array(50).fill(0.12), ...Array(8).fill(0.8)];
     expect(baselineFrom(samples)).toBe(0.12);
+  });
+
+  it('expects a weaker blink score in a dim room', () => {
+    expect(closedScoreAt(0.6)).toBe(0.75);
+    // Measured: shut eyes score about 0.42 at brightness 0.05.
+    expect(normalizeClosure(0.42, 0.04, closedScoreAt(0.05))).toBe(1);
+    expect(normalizeClosure(0.42, 0.04)).toBeLessThan(0.6);
   });
 
   it('rescales so glasses with a high resting score still read as open', () => {

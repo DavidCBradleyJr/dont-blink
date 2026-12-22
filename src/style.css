@@ -5,6 +5,7 @@
   --led: #ff3a26;
   --edge: clamp(20px, 4.5vw, 72px);
   color-scheme: dark;
+  --clip: clamp(150px, 19vw, 290px);
   font-family: 'EB Garamond', Georgia, serif;
   font-size: 18px;
 }
@@ -17,7 +18,7 @@ body.settings-open { cursor: auto; }
 
 /* Keeps the title readable where moonlight crosses it. */
 main::before { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s; background: radial-gradient(110% 95% at 0% 100%, #020306e0 0%, #020306b0 38%, #02030600 72%); }
-[data-screen='title'] main::before { opacity: 1; }
+[data-screen='title'] main::before, [data-screen='calibrating'] main::before { opacity: 1; }
 
 .panel {
   position: fixed; left: var(--edge); bottom: var(--edge); width: min(34rem, calc(100vw - 2 * var(--edge)));
@@ -58,9 +59,11 @@ button:disabled { opacity: 0.45; cursor: default; }
 #notice.on { opacity: 1; }
 
 /* Off screen but still laid out: some browsers pause a video that is display: none. */
-#clip { position: fixed; left: 1.25rem; bottom: 1.25rem; width: clamp(150px, 19vw, 290px); transform: translateX(calc(-100% - 3rem)); }
-body.clip #clip { transform: none; }
-body.clip #title, body.clip #over, body.clip #calibrate { bottom: calc(clamp(150px, 19vw, 290px) * 0.75 + 4.4rem); }
+#clip { position: fixed; left: 1.25rem; bottom: 1.25rem; width: var(--clip); transform: translateX(calc(-100% - 3rem)); }
+body.clip #clip, [data-screen='calibrating'] #clip { transform: none; }
+/* Players need to see whether they are lit and in frame. */
+[data-screen='calibrating'] { --clip: clamp(190px, 24vw, 340px); }
+body.clip #title, body.clip #over, #calibrate { bottom: calc(var(--clip) * 0.75 + 4.4rem); }
 .frame { position: relative; aspect-ratio: 4 / 3; background: #07090d; overflow: hidden; border-radius: 3px; box-shadow: 0 0 0 1px #ffffff24; }
 #clip.shut .frame { box-shadow: 0 0 0 2px var(--led); }
 #webcam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
@@ -96,6 +99,7 @@ output { font-variant-numeric: tabular-nums; color: var(--dim); }
 .debug { white-space: pre-line; margin-top: 1.8rem; font-variant-numeric: tabular-nums; }
 
 #space-help { margin-top: 1rem; }
+#calibrate-hint { min-height: 1.4em; font-size: 1.05rem; }
 #settings { touch-action: pan-y; }
 
 /* No mouse to reveal it and no Esc key, so it stays put on touch screens. */
@@ -118,7 +122,7 @@ output { font-variant-numeric: tabular-nums; color: var(--dim); }
   h1 { font-size: 3.2rem; }
   #over-clock { width: 9rem; margin-bottom: 0.7rem; }
   /* Not enough height to stack, so the title moves beside the webcam. */
-  body.clip #title, body.clip #over, body.clip #calibrate { bottom: var(--edge); left: calc(clamp(150px, 19vw, 290px) + 3.5rem + env(safe-area-inset-left)); }
+  body.clip #title, body.clip #over, #calibrate { bottom: var(--edge); left: calc(var(--clip) + 3.5rem + env(safe-area-inset-left)); width: min(34rem, calc(100vw - var(--clip) - 6rem)); }
   .fine { margin-top: 0.8rem; }
   .actions { margin-top: 1rem; }
 }

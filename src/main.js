@@ -185,7 +185,7 @@ function tick(now, dt) {
 
   if (playing) {
     const lost = state.mode === 'camera' && now - tracker.lastFaceAt > FACE_LOST.warnMs;
-    ui.notice(lost ? 'I can’t see you. Look at me.' : '');
+    ui.notice(!lost ? '' : tracker.tooDark ? 'I can’t see you. Find some light.' : 'I can’t see you. Look at me.');
     const frozen = lost && FACE_LOST.mode === 'pause';
     if (frozen) detector.reset();
     else {

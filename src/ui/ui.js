@@ -121,8 +121,9 @@ export class UI {
     $('title-error').append(detail);
   }
 
-  calibration({ progress, hasFace }) {
-    $('calibrate-text').textContent = hasFace ? 'Look at the screen. Keep your eyes open.' : 'Face the camera.';
+  calibration({ progress, hasFace, tooDark = false }) {
+    $('calibrate-text').textContent = hasFace ? 'Look at the screen. Keep your eyes open.' : 'I can’t see your face yet.';
+    $('calibrate-hint').textContent = hasFace ? '' : tooDark ? 'It’s too dark. Turn on a light.' : 'Fit your whole face in the picture.';
     $('calibrate-line').style.transform = `scaleX(${progress})`;
   }
 

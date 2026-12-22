@@ -1,4 +1,4 @@
-import { BLINK } from '../config.js';
+import { BLINK, LIGHT } from '../config.js';
 
 /**
  * Turns an eye-closure score into game events. Pure logic, no DOM or camera, so
@@ -66,6 +66,13 @@ export class BlinkDetector {
 export function normalizeClosure(raw, baseline, closedScore = BLINK.closedScore) {
   const top = Math.max(closedScore, baseline + 0.25);
   return Math.min(1, Math.max(0, (raw - baseline) / (top - baseline)));
+}
+
+/** The score to expect from fully shut eyes at a given picture brightness, 0..1. */
+export function closedScoreAt(brightness) {
+  const [dim, bright] = LIGHT.dimRange;
+  const t = Math.min(1, Math.max(0, (brightness - dim) / (bright - dim)));
+  return LIGHT.dimClosedScore + (BLINK.closedScore - LIGHT.dimClosedScore) * t;
 }
 
 /** Open-eye baseline from calibration samples. The median shrugs off a blink mid-calibration. */
