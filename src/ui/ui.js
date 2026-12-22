@@ -4,7 +4,7 @@ import { PATHS } from '../game/paths.js';
 const $ = (id) => document.getElementById(id);
 const STORE = 'dont-blink';
 
-const DEFAULTS = { game: 'out', look: 1, captions: false, best: 0, path: 'random', threshold: 0.5, volume: 0.8, clip: false, photo: true };
+const DEFAULTS = { game: 'out', look: 1, captions: false, longest: 0, path: 'random', threshold: 0.5, volume: 0.8, clip: false, photo: true };
 
 function loadSettings() {
   try {
@@ -22,7 +22,7 @@ const LEDES = {
   still: 'It’s 3:00 AM. Every time your eyes close, it gets closer.',
 };
 
-/** Said the first time each thing happens in a run, or every time with the setting on. */
+/** Said the first time each thing happens in a visit, or every time with the setting on. */
 const WARNINGS = {
   door: 'Something is at the door. Shut it out.',
   window: 'Something is at the window. Shut it out.',
@@ -182,7 +182,6 @@ export class UI {
 
   /** Says how to play, for whichever controls are in the player's hands. @param {'camera'|'space'} mode */
   newNight(mode) {
-    this.warned.clear();
     document.body.classList.toggle('no-camera', mode !== 'camera');
     this.blinkHint = mode !== 'camera';
   }
@@ -290,10 +289,10 @@ export class UI {
     $('over-name').textContent = epitaph;
     $('over-stats').textContent = `You lasted ${duration(seconds)} and blinked ${blinks === 1 ? 'once' : `${blinks} times`}.`;
     if (shuts !== null) {
-      const { best } = this.settings;
+      const { longest: best } = this.settings;
       const record = seconds > best && best > 0 ? 'That’s your longest night.' : best > seconds ? `Your longest is ${duration(best)}.` : '';
       $('over-stats').textContent = `You kept it out for ${duration(seconds)} and ${shuts ? `shut ${plural(shuts, 'thing')} in its face` : 'never shut a thing'}. ${record}`;
-      if (seconds > best) this.set('best', seconds);
+      if (seconds > best) this.set('longest', seconds);
     }
     $('retry').focus({ preventScroll: true });
   }

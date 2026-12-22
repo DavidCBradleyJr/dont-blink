@@ -108,6 +108,77 @@ describe('Night', () => {
     }
   });
 
+  it('moves nearer when the lights cut out mid-stare, but never takes a player who keeps looking', () => {
+    const { night, log } = inside();
+    night.cuts = [1, 2, 3];
+    const gap = () => Math.hypot(night.her[0] - watching.x, night.her[1] - watching.z);
+    const before = gap();
+    run(night, 1.1, watching);
+    expect(log.changes).toEqual(['in', 'cut']);
+    expect(before - gap()).toBeCloseTo(NIGHT.inside.cutStep);
+    run(night, night.stareNeed - 1.2, watching);
+    expect(gap()).toBeGreaterThanOrEqual(NIGHT.inside.cutStop - 1e-6);
+    expect(log.caught).toEqual([]);
+  });
+
+  /** Late enough for its tricks, with the dice always falling its way. */
+  const cruel = (target) => {
+    const made = make();
+    made.night.time = NIGHT.slip.after + 1;
+    made.night.lastSlip = -Infinity;
+    made.night.random = () => 0;
+    if (target) at(made.night, target);
+    else made.night.update(DT, IDLE);
+    return made;
+  };
+
+  it('can start without a sound, then is heard once the gap is wide', () => {
+    const { night, log } = cruel('door');
+    night.leaving = Infinity;
+    while (night.open.door < NIGHT.quietUntil - 0.02) night.update(DT, IDLE);
+    expect([log.cues, log.tries]).toEqual([[], []]);
+    run(night, 1);
+    expect(log.cues.length).toBeGreaterThan(0);
+  });
+
+  it('bursts a door open once as it is about to shut', () => {
+    const { night, log } = cruel('door');
+    run(night, 0.3, { ...IDLE, shutting: 'door' });
+    expect(log.changes).toEqual(['shove']);
+    expect(night.shuts).toBe(0);
+    expect(night.open.door).toBeGreaterThan(0.1);
+    run(night, 1.5, { ...IDLE, shutting: 'door' });
+    expect(log.changes).toEqual(['shove']);
+    expect(night.shuts).toBe(1);
+  });
+
+  it('slips in behind a blinking player, and can be found or not', () => {
+    const { night, log } = cruel();
+    night.blink();
+    expect(night.phase).toBe('inside');
+    expect(sees(IDLE, night.her, 1.2)).toBe(false);
+    expect(log.changes).toEqual([]);
+    const yaw = Math.atan2(IDLE.x - night.her[0], IDLE.z - night.her[1]);
+    run(night, NIGHT.slip.grace - 0.2);
+    expect(log.caught).toEqual([]);
+    const found = { ...IDLE, yaw };
+    run(night, night.stareNeed + 0.2, found);
+    expect(log.changes).toEqual(['found', 'out']);
+
+    const ignored = cruel();
+    ignored.night.blink();
+    run(ignored.night, 8);
+    expect(ignored.log.caught.length).toBe(1);
+    expect(ignored.night.epitaph).toContain('behind you');
+  });
+
+  it('never slips in on a player in bed', () => {
+    const { night } = cruel();
+    night.update(DT, { ...IDLE, inBed: true });
+    night.blink();
+    expect(night.phase).toBe('away');
+  });
+
   it('takes a player still on the floor, and gives up on one in bed', () => {
     const slow = make();
     at(slow.night, 'under');
@@ -192,8 +263,8 @@ describe('Body', () => {
 
 describe('a whole night', () => {
   const STEP = 1 / 30;
-  /** A competent player: hears it, walks over, shuts it, and dives for the bed. */
-  const play = (seed, { blinkEvery = 8, reaction = 0.8 } = {}) => {
+  /** A competent player: hears it, walks over, shuts it, dives for the bed, and holds a stare for as long as `hold`. */
+  const play = (seed, { blinkEvery = 8, reaction = 0.8, hold = 8 } = {}) => {
     const { night, log } = make(seed);
     const body = new Body(PILLOW);
     let sinceBlink = 0;
@@ -207,8 +278,9 @@ describe('a whole night', () => {
       was = key;
       const input = { move: { x: 0, y: 0 }, look: { x: 0, y: 0 } };
       let shutting = null;
-      if (night.phase === 'inside') body.yaw = head(night.her[0] - body.x, night.her[1] - body.z);
-      else if (goal && noticed > reaction) {
+      if (night.phase === 'inside') {
+        if (noticed > reaction) body.yaw = head(night.her[0] - body.x, night.her[1] - body.z);
+      } else if (goal && noticed > reaction) {
         if (goal === 'bed') {
           if (!body.inBed && !body.climb) {
             body.yaw = head(0 - body.x, -0.9 - body.z);
@@ -225,7 +297,7 @@ describe('a whole night', () => {
       body.update(STEP, input, { ...SHUT, door: night.open.door * 0.36, closet: night.open.closet * 0.5 });
       night.update(STEP, { x: body.x, z: body.z, yaw: body.yaw, inBed: body.inBed, shutting, eyesShut: false });
       sinceBlink += STEP;
-      if (sinceBlink > blinkEvery) {
+      if (sinceBlink > (night.phase === 'inside' ? hold : blinkEvery)) {
         sinceBlink = 0;
         night.blink();
       }

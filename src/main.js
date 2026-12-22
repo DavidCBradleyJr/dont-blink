@@ -117,9 +117,22 @@ const night = new Night({
     ui.warn(where);
   },
   onChange(which) {
-    state.cutUntil = state.now + 240;
+    if (which === 'shove') {
+      world.shock(night.target);
+      return;
+    }
+    if (which === 'found') {
+      world.shock();
+      audio.play('sting');
+      audio.play('gasp', world.anchor('her'));
+      ui.warn('in');
+      return;
+    }
+    // Long enough in the dark, mid-stare, to know it is moving.
+    state.cutUntil = state.now + (which === 'cut' ? 420 : 240);
     audio.play('bulb', world.anchor('her'));
-    ui.warn(which);
+    if (which === 'cut') audio.play('croak', world.anchor('her'));
+    else ui.warn(which);
   },
   onCaught({ how }) {
     jumpscare(how === 'under' ? 'floor' : 'loom');
@@ -276,7 +289,8 @@ function walk(dt, held) {
   if (pressed && target === 'up') body.getUp();
   else if (pressed && target === 'bed') body.getIn();
   const shutting = held.use && night.open[target] > 0 ? target : null;
-  ui.prompt(target, input.device);
+  // Out of the way while they hold on, since that is when it shows its face. A finger still needs its button.
+  ui.prompt(shutting && input.device !== 'touch' ? null : target, input.device);
   night.update(dt, { x: body.x, z: body.z, yaw: body.yaw, inBed: body.inBed, shutting, eyesShut: detector.closed });
   const stage = Math.round(night.danger * 5);
   if (night.running && stage !== audio.stage) audio.setStage(stage);

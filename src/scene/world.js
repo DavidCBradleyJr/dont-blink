@@ -10,8 +10,8 @@ import { findNode } from './models.js';
 const CALM = { hall: 0, feet: 0, door: 0, closet: 0, window: 0, eyes: 0, hands: 0, shudder: 0, rattle: 0, knob: false, plaster: false, figure: null, look: [0, 0] };
 const EASED = ['hall', 'feet', 'door', 'closet', 'eyes', 'hands'];
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 16));
-/** How much more there is to see by when the player has to find their way around. */
-const NIGHT_GLOW = 2.6;
+/** How much more there is to see by when the player has to find their way around, early in the night and late. */
+const NIGHT_GLOW = [2.6, 1.7];
 const damp = MathUtils.damp;
 const smooth = (t) => t * t * (3 - 2 * t);
 
@@ -97,6 +97,7 @@ export class World {
     this.dying = new Set();
     this.jumpscare = null;
     this.night = null;
+    this.shocked = { t: Infinity, at: null };
     this.rig.body = null;
     this.room.glow = 1;
     this.eyes.position.set(-ROOM.x + 0.05, 1.56, CLOSET.near - 0.36);
@@ -132,7 +133,6 @@ export class World {
     this.night = night;
     this.rig.body = body;
     this.wrongs = [];
-    this.room.glow = NIGHT_GLOW;
     // Close to the gap, where someone standing in front of it can meet them.
     this.eyes.position.set(-ROOM.x + 0.04, 1.6, CLOSET.near - 0.17);
   }
@@ -143,6 +143,13 @@ export class World {
     if (!left.length) return;
     this.wrongs.push(left[Math.floor(Math.random() * left.length)]);
     this.room.setWrongs(this.wrongs);
+  }
+
+  /** It is right there for a moment. @param {string} [at] the opening it threw itself at, if any */
+  shock(at = null) {
+    this.shocked = { t: 0, at };
+    this.rig.shake = Math.max(this.rig.shake, 1);
+    if (at) this.values[at] = this.night.open[at] * { door: 0.36, closet: 0.5, window: 1 }[at];
   }
 
   /** What the player's body can bump into. */
@@ -156,6 +163,8 @@ export class World {
     const { night, values } = this;
     const { phase, target, open, phaseTime } = night;
     if (phase === 'caught') return;
+    this.shocked.t += dt;
+    this.room.glow = MathUtils.lerp(...NIGHT_GLOW, night.pressure);
     const ease = (key, to, speed = 9) => (values[key] = damp(values[key], to, speed, dt));
     const trying = phase === 'trying' ? target : null;
     ease('door', open.door * 0.36);
@@ -169,7 +178,7 @@ export class World {
     values.rattle = trying === 'closet' && open.closet < 0.4 ? 1 : 0;
     values.shudder = phase === 'under' ? 1 : 0;
 
-    const stage = phase === 'inside' ? 3 : night.danger > 0.3 ? 2 : 1;
+    const stage = phase === 'inside' && !night.hidden ? 3 : night.danger > 0.3 ? 2 : 1;
     if (stage !== this.stage) {
       this.stage = stage;
       this.stageTime = 0;
@@ -180,19 +189,21 @@ export class World {
   /** Where it can be seen from, if anywhere. */
   #whereabouts(trying, open) {
     const { night } = this;
+    const flash = 1 - MathUtils.smoothstep(this.shocked.t, 0.15, 0.9);
+    const burst = this.shocked.at === trying ? flash : 0;
     if (night.phase === 'inside') {
       const [x, z] = night.her;
       const { eye } = this.rig;
       const near = 1 - MathUtils.smoothstep(Math.hypot(x - eye.x, z - eye.z), 1, 2.4);
-      return { pose: 'stand', feet: [x, 0, z], lit: 0.1 + near * 0.5 };
+      return { pose: 'stand', feet: [x, 0, z], lit: 0.1 + near * 0.5 + flash * 0.5 };
     }
-    if (trying === 'door' && open.door > 0.35) {
-      const back = 1 - MathUtils.smoothstep(open.door, 0.4, 0.75);
-      return { pose: 'peek', face: [0.6 + back * 0.3, 1.64, -4.14 - back * 0.75], yaw: 0, lit: 0.05 };
+    if (trying === 'door' && (open.door > 0.35 || burst)) {
+      const back = (1 - MathUtils.smoothstep(open.door, 0.4, 0.75)) * (1 - burst);
+      return { pose: 'peek', face: [0.6 + back * 0.3, 1.64, -4.14 - back * 0.75], yaw: 0, lit: 0.05 + burst * 0.3 };
     }
     if (trying === 'window' && open.window > 0.12) {
-      const back = 1 - MathUtils.smoothstep(open.window, 0.2, 0.8);
-      return { pose: 'stand', face: [ROOM.x + 0.24 + back * 0.4, 1.32 - back * 0.25, -2.75], yaw: -Math.PI / 2, lit: 0.12 };
+      const back = (1 - MathUtils.smoothstep(open.window, 0.2, 0.8)) * (1 - burst);
+      return { pose: 'stand', face: [ROOM.x + 0.24 + back * 0.4, 1.32 - back * 0.25, -2.75], yaw: -Math.PI / 2, lit: 0.12 + burst * 0.6 };
     }
     return null;
   }
