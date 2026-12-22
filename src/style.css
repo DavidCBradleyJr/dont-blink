@@ -35,6 +35,7 @@ h2 { font-weight: 400; font-size: clamp(1.8rem, 4vw, 2.9rem); line-height: 1.1; 
 .big { font-size: clamp(1.5rem, 3vw, 2.1rem); line-height: 1.25; }
 .fine { margin-top: 1.5rem; font-size: 0.92rem; line-height: 1.45; color: var(--dim); max-width: 26rem; }
 .error { color: #ff8d7d; font-size: 1.05rem; line-height: 1.4; }
+.error small { display: block; margin-top: 0.4rem; color: var(--dim); font-size: 0.85rem; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .error:not(:empty) { margin-top: 1rem; }
 
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
