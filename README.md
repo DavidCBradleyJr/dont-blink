@@ -41,9 +41,10 @@ Each run picks one of four paths at random, never the same one twice in a row. P
 ## Privacy
 
 Face tracking runs in the page with MediaPipe, and its files are served from this site. Video is never recorded or sent.
+One still is taken during the jumpscare for the game over screen. It is held in memory, never saved or sent, and dropped on the next run. Turn it off in Settings.
 MediaPipe also tries to send usage metrics to Google. The page's content security policy blocks that, so the console shows a blocked request to `odml.pa.googleapis.com` after about a minute. That is expected.
 To allow it, or to load anything from another host, edit the `Content-Security-Policy` tag in `index.html`.
 
 ## Credits
 
-The intruder was generated with Tripo. Three.js (MIT), MediaPipe Tasks and its Face Landmarker model (Apache 2.0), EB Garamond (OFL).
+The intruder was generated with Tripo. Three.js (MIT), MediaPipe Tasks and its Face Landmarker and Selfie Segmenter models (Apache 2.0), EB Garamond (OFL).

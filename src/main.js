@@ -1,7 +1,7 @@
 import '@fontsource/eb-garamond/latin-400.css';
 import './style.css';
 import { AudioEngine } from './audio/engine.js';
-import { FACE_LOST } from './config.js';
+import { FACE_LOST, PHOTO } from './config.js';
 import { Director } from './game/director.js';
 import { JUMPSCARE_SECONDS } from './scene/jumpscares.js';
 import { ModelLibrary } from './scene/models.js';
@@ -9,6 +9,7 @@ import { View } from './scene/view.js';
 import { World } from './scene/world.js';
 import { BlinkDetector } from './tracking/blinkDetector.js';
 import { FaceTracker, TrackerError } from './tracking/faceTracker.js';
+import { Portrait } from './tracking/portrait.js';
 import { UI } from './ui/ui.js';
 
 const LID_CLOSE = 0.055;
@@ -22,6 +23,7 @@ let world;
 let view;
 let tracker;
 let wakeLock;
+const portrait = new Portrait();
 
 const state = {
   screen: 'loading',
@@ -33,6 +35,7 @@ const state = {
   lid: 1,
   darkUntil: 0,
   jumpscareLeft: 0,
+  photoDue: false,
   fade: 0,
 };
 
@@ -79,10 +82,18 @@ const director = new Director({
     world.startJumpscare(type);
     audio.stopRoom();
     state.jumpscareLeft = JUMPSCARE_SECONDS[type];
+    state.photoDue = state.mode === 'camera' && ui.settings.photo;
+    state.photoAt = state.jumpscareLeft - PHOTO.after;
+    // In case the player is out of the frame by the time they have reacted.
+    if (state.photoDue) takePhoto();
     setScreen('jumpscare');
     ui.notice('');
   },
 });
+
+function takePhoto() {
+  if (tracker.hasFace && tracker.box) portrait.capture(tracker.video, tracker.box);
+}
 
 async function begin(mode) {
   ui.error();
@@ -131,6 +142,9 @@ function fail(error) {
 function play() {
   Object.assign(state, { seconds: 0, blinks: 0, fade: 0, lid: 1, darkUntil: performance.now() + 350 });
   detector.reset();
+  portrait.clear();
+  // During the calm at the start, so nothing waits for it.
+  if (state.mode === 'camera' && ui.settings.photo) portrait.load();
   tracker.lastFaceAt = performance.now();
   world.reset();
   world.room.clock.set(0);
@@ -166,7 +180,7 @@ function toTitle() {
 function gameOver() {
   state.fade = 1;
   setScreen('over');
-  ui.over({ seconds: state.seconds, blinks: state.blinks, path: director.path, clock: world.room.clock.canvas });
+  ui.over({ seconds: state.seconds, blinks: state.blinks, path: director.path, clock: world.room.clock.canvas, photo: portrait.develop() });
 }
 
 /** How shut the player's eyes are, 0..1, from whichever input is in use. */
@@ -216,6 +230,10 @@ function tick(now, dt) {
     audio.update();
     if (state.screen === 'jumpscare') {
       state.jumpscareLeft -= dt;
+      if (state.photoDue && state.jumpscareLeft <= state.photoAt) {
+        state.photoDue = false;
+        takePhoto();
+      }
       if (state.jumpscareLeft <= 0) gameOver();
     }
   }

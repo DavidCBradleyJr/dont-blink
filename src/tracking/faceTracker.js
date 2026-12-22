@@ -27,6 +27,8 @@ export class FaceTracker {
     this.lastFaceAt = 0;
     this.lastVideoTime = -1;
     this.neutral = { x: 0, y: 0 };
+    /** Where the face is, as fractions of the picture: { x, y, width, height }. */
+    this.box = null;
     this.onEnded = null;
     /** Called with a TrackerError if tracking breaks down for good. */
     this.onFailed = null;
@@ -233,6 +235,9 @@ export class FaceTracker {
 
     // Nose tip against the outer eye corners gives a cheap head direction.
     const points = result.faceLandmarks[0];
+    const [xs, ys] = [points.map((p) => p.x), points.map((p) => p.y)];
+    const [edge, top] = [Math.min(...xs), Math.min(...ys)];
+    this.box = { x: edge, y: top, width: Math.max(...xs) - edge, height: Math.max(...ys) - top };
     const [nose, a, b] = [points[1], points[33], points[263]];
     const width = Math.hypot(a.x - b.x, a.y - b.y) || 1;
     this.head = { x: (nose.x - (a.x + b.x) / 2) / width, y: (nose.y - (a.y + b.y) / 2) / width };
