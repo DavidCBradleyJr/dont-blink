@@ -53,6 +53,18 @@ export const GAME = {
   firstBeatDelay: 4,
 };
 
+/** The game over picture: a webcam still of the player with the Lidless behind them. */
+export const PHOTO = {
+  /** Seconds into the jumpscare to take it, once the player has had time to react. */
+  after: 0.55,
+  /** Brightness of the player's face, 0..1, and of the room and of her compared with it. */
+  exposure: 0.36,
+  room: 0.42,
+  her: 0.62,
+  /** Where her eyes are in public/images/behind.webp, and how tall her face is, as fractions of it. */
+  face: { x: 0.5, y: 0.31, height: 0.47 },
+};
+
 /** Light levels as [calm, worst]. The room slides from one to the other as the stages pass. */
 export const ROOM_LIGHT = {
   ambient: [0.8, 0.42],

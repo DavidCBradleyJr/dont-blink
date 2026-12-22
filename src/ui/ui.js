@@ -4,7 +4,7 @@ import { PATHS } from '../game/paths.js';
 const $ = (id) => document.getElementById(id);
 const STORE = 'dont-blink';
 
-const DEFAULTS = { path: 'random', threshold: 0.5, volume: 0.8, clip: false };
+const DEFAULTS = { path: 'random', threshold: 0.5, volume: 0.8, clip: false, photo: true };
 
 function loadSettings() {
   try {
@@ -52,6 +52,7 @@ export class UI {
     this.#bind('threshold', 'threshold', 'valueAsNumber');
     this.#bind('volume', 'volume', 'valueAsNumber');
     this.#bind('clip-toggle', 'clip', 'checked');
+    this.#bind('photo-toggle', 'photo', 'checked');
     this.#applySettings();
 
     let idle;
@@ -103,6 +104,8 @@ export class UI {
 
   /** @param {'loading'|'title'|'calibrating'|'playing'|'jumpscare'|'over'} name */
   screen(name) {
+    // Resizing wipes the last player's picture.
+    if (name !== 'over') Object.assign($('over-photo'), { width: 0, height: 0, hidden: true });
     document.body.dataset.screen = name;
     if (name !== 'over') document.activeElement?.blur();
   }
@@ -136,7 +139,14 @@ export class UI {
     $('notice').classList.toggle('on', Boolean(message));
   }
 
-  over({ seconds, blinks, path, clock }) {
+  /** @param {HTMLCanvasElement|null} [photo] */
+  over({ seconds, blinks, path, clock, photo = null }) {
+    const picture = $('over-photo');
+    picture.hidden = !photo;
+    if (photo) {
+      Object.assign(picture, { width: photo.width, height: photo.height });
+      picture.getContext('2d').drawImage(photo, 0, 0);
+    }
     const target = $('over-clock').getContext('2d');
     target.drawImage(clock, 0, 0);
     $('over-name').textContent = path.epitaph;

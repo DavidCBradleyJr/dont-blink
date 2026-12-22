@@ -52,6 +52,10 @@ button:disabled { opacity: 0.45; cursor: default; }
 .line span { display: block; height: 100%; background: var(--bone); transform: scaleX(0); transform-origin: left; }
 #over-clock { display: block; width: 13rem; height: auto; margin-bottom: 1.4rem; border-radius: 3px; }
 
+#over-photo { position: fixed; z-index: -1; right: var(--edge); top: 50%; transform: translateY(-50%); width: min(46vw, 104vh); border-radius: 3px; animation: develop 5s 0.6s ease-out both; }
+#over-photo[hidden] { display: none; }
+@keyframes develop { from { opacity: 0; filter: brightness(0.1); } 45% { opacity: 1; filter: brightness(0.35); } to { opacity: 1; filter: none; } }
+
 #blinks, #notice { position: fixed; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
 #blinks { top: 1.1rem; left: 50%; transform: translateX(-50%); font-size: 0.95rem; color: var(--dim); font-variant-numeric: tabular-nums; }
 [data-screen='playing'] #blinks { opacity: 0.8; }
@@ -108,6 +112,7 @@ output { font-variant-numeric: tabular-nums; color: var(--dim); }
   #settings-open, .quiet { min-height: 44px; }
 }
 @media (max-width: 700px) {
+  #over-photo { right: auto; left: var(--edge); top: calc(var(--edge) + 1.5rem); transform: none; width: auto; max-width: calc(100vw - 2 * var(--edge)); max-height: 44vh; }
   h1 { font-size: 13.6vw; }
   .panel { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
 }
