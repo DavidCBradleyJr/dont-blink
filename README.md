@@ -26,12 +26,12 @@ Every merge to `main` runs the tests and deploys to https://davidcbradleyjr.gith
 | --- | --- | --- | --- |
 | Walk | `W` `A` `S` `D`, or up and down arrows | Left stick, or d-pad up and down | Left thumb |
 | Turn | Mouse, or left and right arrows | Right stick, or d-pad left and right | Right thumb |
-| Use | Hold `E` or the left button | Hold A or RT | The button that appears |
+| Use | `E` or the left button | A or RT | The button that appears |
 | Blink (no camera) | `Space` | B or LT | Blink button |
 
 On an iPhone or iPad, tap the page first and then press a button: Safari and Chrome hide controllers from a page until it has been tapped. Settings shows what the browser reports, and **Set up right stick** there fixes a stick that turns the wrong way.
 
-- It tries one way in at a time. Stand close and hold Use to shut it. Each blink lets it push 12% further. It may burst it open again just as it is about to shut, so keep holding.
+- It tries one way in at a time. Stand close and tap Use fast to shut it: it keeps pushing between taps. Each blink lets it push 12% further. It may burst it open again just as it is about to shut, so keep tapping.
 - Later on it may start without a sound. Look around.
 - Later still, a blink while you are on your feet may let it in behind you. Listen for it and turn round.
 - When it is under the bed, get off the floor and stay in bed until it goes.

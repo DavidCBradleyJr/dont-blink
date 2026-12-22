@@ -142,9 +142,9 @@ export const NIGHT = {
   wait: [3.4, 0.7],
   /** How long it takes to get a door, a window or the closet open if nobody stops it. */
   openSeconds: [12.5, 4.8],
-  /** How long the player takes to shut one from fully open, and how much its pushing back slows that. */
-  shutSeconds: 1.15,
-  resist: [0, 0.4],
+  /** How far each tap of Use shuts one, and how much of that it takes back by pushing. */
+  tap: 0.13,
+  resist: [0, 0.3],
   /** How far each blink lets it push. */
   blinkPush: 0.12,
   /** From this time on it may leave something half open and try somewhere else. */

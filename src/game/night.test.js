@@ -23,6 +23,11 @@ const make = (seed = 7) => {
   night.start();
   return { night, log };
 };
+/** Tapping away at one thing, five times a second. */
+const tapping = (id) => {
+  let frame = 0;
+  return () => ({ ...IDLE, shutting: frame++ % 12 === 0 ? id : null });
+};
 const run = (night, seconds, player = IDLE) => {
   for (let t = 0; t < seconds; t += DT) night.update(DT, typeof player === 'function' ? player() : player);
 };
@@ -55,7 +60,10 @@ describe('Night', () => {
     const { night, log } = make();
     at(night, id);
     run(night, 8);
-    run(night, 1.2, { ...IDLE, shutting: id });
+    const before = night.open[id];
+    run(night, 0.5, { ...IDLE, shutting: null });
+    expect(night.open[id]).toBeGreaterThan(before);
+    run(night, 2.5, tapping(id));
     expect(night.open[id]).toBe(0);
     expect(night.shuts).toBe(1);
     expect(log.cues).toContain('slam');
@@ -143,11 +151,11 @@ describe('Night', () => {
 
   it('bursts a door open once as it is about to shut', () => {
     const { night, log } = cruel('door');
-    run(night, 0.3, { ...IDLE, shutting: 'door' });
+    run(night, 0.3, tapping('door'));
     expect(log.changes).toEqual(['shove']);
     expect(night.shuts).toBe(0);
     expect(night.open.door).toBeGreaterThan(0.1);
-    run(night, 1.5, { ...IDLE, shutting: 'door' });
+    run(night, 3, tapping('door'));
     expect(log.changes).toEqual(['shove']);
     expect(night.shuts).toBe(1);
   });
@@ -264,11 +272,12 @@ describe('Body', () => {
 describe('a whole night', () => {
   const STEP = 1 / 30;
   /** A competent player: hears it, walks over, shuts it, dives for the bed, and holds a stare for as long as `hold`. */
-  const play = (seed, { blinkEvery = 8, reaction = 0.8, hold = 8 } = {}) => {
+  const play = (seed, { blinkEvery = 8, reaction = 0.8, hold = 8, taps = 5 } = {}) => {
     const { night, log } = make(seed);
     const body = new Body(PILLOW);
     let sinceBlink = 0;
     let noticed = 0;
+    let sinceTap = 0;
     let was = '';
     const head = (dx, dz) => Math.atan2(-dx, -dz);
     while (night.running && night.time < 600) {
@@ -278,6 +287,7 @@ describe('a whole night', () => {
       was = key;
       const input = { move: { x: 0, y: 0 }, look: { x: 0, y: 0 } };
       let shutting = null;
+      sinceTap += STEP;
       if (night.phase === 'inside') {
         if (noticed > reaction) body.yaw = head(night.her[0] - body.x, night.her[1] - body.z);
       } else if (goal && noticed > reaction) {
@@ -290,7 +300,12 @@ describe('a whole night', () => {
         } else {
           if (body.inBed) body.getUp();
           if (!body.climb) body.yaw = head(OPENINGS[goal].at[0] - body.x, OPENINGS[goal].at[1] - body.z);
-          if (body.target(night.open) === goal) shutting = goal;
+          if (body.target(night.open) === goal) {
+            if (sinceTap >= 1 / taps) {
+              shutting = goal;
+              sinceTap = 0;
+            }
+          }
           else input.move.y = 1;
         }
       }
@@ -309,7 +324,7 @@ describe('a whole night', () => {
     const median = (options) => Array.from({ length: 25 }, (_, i) => play(i + 1, options).time).sort((a, b) => a - b)[12];
     const good = median({});
     const slow = median({ blinkEvery: 3, reaction: 3 });
-    if (process.env.SHOW) for (const o of [{}, { blinkEvery: 3 }, { blinkEvery: 3, reaction: 2 }, { blinkEvery: 3, reaction: 3 }, { reaction: 4 }]) console.log(o, Array.from({ length: 12 }, (_, i) => play(i + 1, o)).map((r) => `${r.time.toFixed(0)}${r.how?.[0]}${r.entries}`).join(' '));
+    if (process.env.SHOW) for (const o of [{}, { blinkEvery: 3 }, { blinkEvery: 3, reaction: 2 }, { blinkEvery: 3, reaction: 3 }, { reaction: 4 }, { taps: 3 }, { taps: 7 }]) console.log(o, Array.from({ length: 12 }, (_, i) => play(i + 1, o)).map((r) => `${r.time.toFixed(0)}${r.how?.[0]}${r.entries}`).join(' '));
     expect(slow).toBeGreaterThan(60);
     expect(good).toBeLessThan(600);
     expect(good).toBeGreaterThan(slow);

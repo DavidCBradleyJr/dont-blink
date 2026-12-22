@@ -145,6 +145,11 @@ export class World {
     this.room.setWrongs(this.wrongs);
   }
 
+  /** The player puts their weight against something. */
+  thump() {
+    this.rig.shake = Math.max(this.rig.shake, 0.14);
+  }
+
   /** It is right there for a moment. @param {string} [at] the opening it threw itself at, if any */
   shock(at = null) {
     this.shocked = { t: 0, at };

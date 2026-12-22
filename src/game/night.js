@@ -110,18 +110,19 @@ export class Night {
 
   /**
    * @param {number} dt
-   * @param {{ x: number, z: number, yaw: number, inBed: boolean, shutting: string|null, eyesShut: boolean }} player
+   * @param {{ x: number, z: number, yaw: number, inBed: boolean, shutting: string|null, taps?: number, eyesShut: boolean }} player
+   *   shutting: what they shoved at this frame, if anything, and taps: how many times
    */
   update(dt, player) {
     if (!this.running) return;
     this.time += dt;
     this.phaseTime += dt;
     this.player = player;
-    this.#shut(dt, player.shutting);
+    this.#shut(player.shutting, player.taps);
     if (this.phase === 'away') {
       this.wait -= dt;
       if (this.wait <= 0) this.#next();
-    } else if (this.phase === 'trying') this.#try(dt, player);
+    } else if (this.phase === 'trying') this.#try(dt);
     else if (this.phase === 'under') this.#under(dt, player);
     else if (this.phase === 'inside') this.#inside(dt, player);
     if (this.running && this.phaseTime >= this.nextCue) this.#murmur();
@@ -173,11 +174,11 @@ export class Night {
     return from + 0.25 + this.random() * 0.25;
   }
 
-  #shut(dt, id) {
+  #shut(id, taps = 1) {
     if (!id || !(this.open[id] > 0) || this.phase === 'inside') return;
     const here = this.phase === 'trying' && this.target === id;
     const resist = here ? this.#ramp(NIGHT.resist) : 0;
-    this.open[id] -= (dt / NIGHT.shutSeconds) * (1 - resist);
+    this.open[id] -= NIGHT.tap * taps * (1 - resist);
     if (this.open[id] > 0) return;
     if (here && this.shoves) {
       this.shoves = false;
@@ -195,9 +196,8 @@ export class Night {
     if (here) this.#leave();
   }
 
-  #try(dt, player) {
+  #try(dt) {
     const { target } = this;
-    if (player.shutting === target) return;
     this.#push((dt / this.#ramp(NIGHT.openSeconds)) * this.haste);
     if (this.phase === 'trying' && this.open[target] > this.leaving) {
       this.#leave();

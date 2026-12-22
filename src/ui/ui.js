@@ -31,12 +31,12 @@ const WARNINGS = {
   in: 'It’s inside. Stare at it. Don’t blink.',
   out: 'It’s gone. It will be back.',
 };
-const PROMPTS = { up: 'Get up', bed: 'Get in bed', door: 'Hold the door shut', window: 'Pull the window down', closet: 'Hold the closet shut' };
+const PROMPTS = { up: 'Get up', bed: 'Get in bed', door: 'Tap to push the door shut', window: 'Tap to pull the window down', closet: 'Tap to push the closet shut' };
 const HOLDS = ['door', 'window', 'closet'];
 const CONTROLS = {
-  keys: 'WASD to walk, mouse or arrows to turn, E to use.',
-  pad: 'Left stick to walk, right stick to turn, A to use.',
-  touch: 'Left thumb to walk, right thumb to turn.',
+  keys: 'WASD to walk, mouse or arrows to turn. Tap E fast to shut things.',
+  pad: 'Left stick to walk, right stick to turn. Tap A fast to shut things.',
+  touch: 'Left thumb to walk, right thumb to turn. Tap the button fast to shut things.',
 };
 const BLINKS = { keys: 'Space to blink before your eyes do it for you.', pad: 'B to blink before your eyes do it for you.', touch: 'Blink before your eyes do it for you.' };
 
