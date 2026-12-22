@@ -19,6 +19,8 @@ export const CALIBRATION = {
   durationMs: 2000,
   /** Give up and explain if no usable face appears in this time. */
   timeoutMs: 12000,
+  /** Try the CPU tracker if the GPU one has seen no face by now. */
+  gpuPatienceMs: 5000,
   /** An "open eyes" score above this means glare, or eyes that were closed. */
   maxBaseline: 0.55,
 };

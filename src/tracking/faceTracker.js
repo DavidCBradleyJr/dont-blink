@@ -3,7 +3,11 @@ import { baselineFrom, normalizeClosure } from './blinkDetector.js';
 
 const asset = (path) => new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href;
 
-/** An error whose message is written for the player. */
+const isTouch = matchMedia('(pointer: coarse)').matches;
+const INSTEAD = isTouch ? 'You can still play by touch.' : 'You can still play with the spacebar.';
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** An error whose message is written for the player. Its `cause` is shown in small print. */
 export class TrackerError extends Error {}
 
 /** Webcam eyelid tracking. Every frame stays in this browser tab. */
@@ -22,6 +26,13 @@ export class FaceTracker {
     this.lastVideoTime = -1;
     this.neutral = { x: 0, y: 0 };
     this.onEnded = null;
+    /** Called with a TrackerError if tracking breaks down for good. */
+    this.onFailed = null;
+    this.failure = null;
+    this.delegate = null;
+    this.lastTimestamp = 0;
+    video.muted = true;
+    video.playsInline = true;
   }
 
   get ready() {
@@ -29,21 +40,24 @@ export class FaceTracker {
   }
 
   async start() {
+    this.failure = null;
     if (this.ready) return;
-    // Ask for the camera first: it needs the click that called us.
+    // Playing inside the tap marks this video as allowed to play. Phones can otherwise
+    // refuse later, once the permission prompt has used the tap up.
+    this.video.play().catch(() => {});
     await this.#openCamera();
     try {
       await this.#loadModel();
     } catch (error) {
       this.stop();
       console.error(error);
-      throw new TrackerError('The eye tracker could not load in this browser. You can still play with the spacebar.');
+      throw new TrackerError(`The eye tracker could not load in this browser. ${INSTEAD}`, { cause: error });
     }
   }
 
   async #openCamera() {
     if (!navigator.mediaDevices?.getUserMedia) {
-      throw new TrackerError('The camera only works on https or localhost. You can still play with the spacebar.');
+      throw new TrackerError(`This browser gives no camera access. Try opening the page in Safari or Chrome. ${INSTEAD}`);
     }
     try {
       this.stream = await navigator.mediaDevices.getUserMedia({
@@ -52,21 +66,37 @@ export class FaceTracker {
       });
     } catch (error) {
       const messages = {
-        NotAllowedError: 'Camera access is blocked. Allow it in the address bar and try again, or use the spacebar.',
-        NotFoundError: 'No camera was found. Plug one in and try again, or use the spacebar.',
-        NotReadableError: 'Another app is using the camera. Close it and try again, or use the spacebar.',
+        NotAllowedError: `Camera access is blocked. Allow it in your browser’s settings for this site and try again. ${INSTEAD}`,
+        NotFoundError: `No camera was found. ${INSTEAD}`,
+        NotReadableError: `Another app is using the camera. Close it and try again. ${INSTEAD}`,
       };
-      throw new TrackerError(messages[error.name] ?? 'The camera would not start. You can still play with the spacebar.');
+      throw new TrackerError(messages[error.name] ?? `The camera would not start. ${INSTEAD}`, { cause: error });
     }
     this.stream.getVideoTracks()[0].addEventListener('ended', () => {
       this.hasFace = false;
       this.onEnded?.();
     });
     this.video.srcObject = this.stream;
-    await this.video.play();
+    await this.#playVideo();
   }
 
-  async #loadModel() {
+  async #playVideo() {
+    try {
+      await this.video.play();
+    } catch {
+      // Phones can abort the first play() while the stream is still settling.
+      await wait(400);
+      try {
+        await this.video.play();
+      } catch (error) {
+        if (this.video.readyState >= 2 && !this.video.paused) return;
+        this.stop();
+        throw new TrackerError(`The camera opened, but its picture would not play. Try again. ${INSTEAD}`, { cause: error });
+      }
+    }
+  }
+
+  async #loadModel(delegates = ['GPU', 'CPU']) {
     if (this.landmarker) return;
     const { FaceLandmarker, FilesetResolver } = await import('@mediapipe/tasks-vision');
     const fileset = await FilesetResolver.forVisionTasks(asset('mediapipe/wasm'));
@@ -77,20 +107,64 @@ export class FaceTracker {
         numFaces: 1,
         outputFaceBlendshapes: true,
       });
-    try {
-      this.landmarker = await create('GPU');
-    } catch {
-      this.landmarker = await create('CPU');
+    for (const [i, delegate] of delegates.entries()) {
+      try {
+        this.landmarker = await create(delegate);
+        this.delegate = delegate;
+        return;
+      } catch (error) {
+        if (i === delegates.length - 1) throw error;
+      }
     }
+  }
+
+  /**
+   * Some phones load the graphics-chip version, then fail or see nothing once frames
+   * arrive. Switches to the processor version, and gives up only if that fails too.
+   */
+  async #fallBack(error) {
+    const wasGpu = this.delegate === 'GPU';
+    try {
+      this.landmarker?.close();
+    } catch {
+      // Already broken.
+    }
+    this.landmarker = null;
+    this.hasFace = false;
+    if (wasGpu) {
+      console.warn('Face tracking on the GPU did not work, switching to the CPU.', error);
+      this.switching = true;
+      try {
+        await this.#loadModel(['CPU']);
+        return;
+      } catch (cpuError) {
+        error = cpuError;
+      } finally {
+        this.switching = false;
+      }
+    }
+    console.error(error);
+    this.failure = new TrackerError(`The eye tracker stopped working in this browser. ${INSTEAD}`, { cause: error });
+    this.onFailed?.(this.failure);
   }
 
   /** Reads the newest webcam frame. Returns true when there was a new one. */
   sample(now) {
     const { video } = this;
-    if (!this.ready || video.readyState < 2 || video.currentTime === this.lastVideoTime) return false;
+    // Being mid-switch is our problem, so it must not read as the player looking away.
+    if (this.switching) this.lastFaceAt = now;
+    if (!this.ready || video.readyState < 2 || !video.videoWidth || video.currentTime === this.lastVideoTime) return false;
     this.lastVideoTime = video.currentTime;
 
-    const result = this.landmarker.detectForVideo(video, now);
+    // MediaPipe rejects a timestamp that does not increase, and frame times can lag the clock.
+    this.lastTimestamp = Math.max(this.lastTimestamp + 1, now);
+    let result;
+    try {
+      result = this.landmarker.detectForVideo(video, this.lastTimestamp);
+    } catch (error) {
+      this.#fallBack(error);
+      return false;
+    }
     const shapes = result.faceBlendshapes?.[0]?.categories;
     this.hasFace = Boolean(shapes);
     if (!shapes) return true;
@@ -130,13 +204,18 @@ export class FaceTracker {
       const now = performance.now();
       const elapsed = Math.min(100, now - last);
       last = now;
-      if (isPaused()) continue;
+      if (this.failure) throw this.failure;
+      if (isPaused() || this.switching) continue;
       waited += elapsed;
       if (this.sample(now) && this.hasFace) {
         scores.push(this.raw);
         heads.push(this.head);
       }
       if (this.hasFace) seen += elapsed;
+      if (!scores.length && this.delegate === 'GPU' && waited > CALIBRATION.gpuPatienceMs) {
+        this.#fallBack(new Error('No face found on the GPU'));
+        waited = 0;
+      }
       onProgress?.({ progress: Math.min(1, seen / CALIBRATION.durationMs), hasFace: this.hasFace });
       if (waited > CALIBRATION.timeoutMs) {
         throw new TrackerError('I can’t find your face. Turn on a light or face the camera, then try again.');

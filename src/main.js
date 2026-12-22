@@ -60,7 +60,11 @@ const ui = new UI({
 tracker = new FaceTracker(ui.video);
 tracker.onEnded = () => {
   toTitle();
-  ui.error('The camera stopped. Reconnect it, or use the spacebar.');
+  ui.error('The camera stopped. Try again.');
+};
+// Calibration throws its own failures.
+tracker.onFailed = (error) => {
+  if (state.screen !== 'calibrating') fail(error);
 };
 
 const director = new Director({
@@ -120,7 +124,8 @@ async function calibrate() {
 function fail(error) {
   if (!(error instanceof TrackerError)) console.error(error);
   toTitle();
-  ui.error(error instanceof TrackerError ? error.message : 'Something went wrong with the camera. You can still play with the spacebar.');
+  const known = error instanceof TrackerError;
+  ui.error(known ? error.message : 'Something went wrong with the camera. Try again.', known ? error.cause : error);
 }
 
 function play() {

@@ -112,8 +112,13 @@ export class UI {
     $('start-camera').textContent = on ? 'Waking up…' : 'Allow camera to begin';
   }
 
-  error(message = '') {
+  /** @param {Error} [cause] shown in small print, so a screenshot from a phone is enough to debug from */
+  error(message = '', cause) {
     $('title-error').textContent = message;
+    if (!cause) return;
+    const detail = document.createElement('small');
+    detail.textContent = `${cause.name ?? 'Error'}: ${String(cause.message ?? cause).slice(0, 220)}`;
+    $('title-error').append(detail);
   }
 
   calibration({ progress, hasFace }) {
