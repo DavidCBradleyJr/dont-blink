@@ -16,6 +16,8 @@ npm test         # the rules of both games
 npm run build    # static site in dist/
 ```
 
+With the camera, the game first learns your open eyes for two seconds, then asks you to blink twice so it knows what your blink looks like, glasses included. If it still misses blinks, lower **Blink threshold** in Settings; if it counts squints, raise it.
+
 The camera only works on `localhost` or `https`. Without one, choose **Play without a camera**. In Lie still, that option is **Test with Spacebar** (hold Space to close your eyes), or **Play by touch** on a phone (hold the screen).
 
 Every merge to `main` runs the tests and deploys to https://davidcbradleyjr.github.io/dont-blink/.
