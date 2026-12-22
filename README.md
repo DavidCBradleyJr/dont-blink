@@ -36,7 +36,7 @@ Each run picks one of four paths at random, never the same one twice in a row. P
 - **Models:** drop `.glb` files in `public/models/`. See [its README](public/models/README.md).
 - **Sounds:** drop `.mp3`, `.wav` or `.ogg` files in `public/audio/`. See [its README](public/audio/README.md).
 - **Tuning:** timings, thresholds, light levels and model placement are in `src/config.js`.
-- **Scares:** each stage of each path is data in `src/game/paths.js`. Jumpscare motion is in `src/scene/jumpscares.js`.
+- **Scares:** each stage of each path is data in `src/game/paths.js`. So are the small things that change around the room (`WRONGS`). Jumpscare motion is in `src/scene/jumpscares.js`.
 
 ## Privacy
 

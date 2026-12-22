@@ -95,6 +95,23 @@ export const VOICE = {
     return duration;
   },
 
+  /** Breathing with its mouth against your ear. Starts at full strength, since a blink only lets out a moment of it. */
+  ear(ctx, out, t) {
+    let at = t;
+    for (const [duration, from, to, level] of [[0.75, 'slack', 'shut', 1], [1.05, 'shut', 'slack', 0.8], [0.7, 'slack', 'shut', 1.1], [1.5, 'shut', 'slack', 1]]) {
+      const shape = envelope(ctx, at, [[0.05, level], [duration * 0.55, level * 0.75], [duration, 0]]);
+      mouth(ctx, at, duration, noise(ctx, at, duration), from, to, shape);
+      // The catch in its throat.
+      const rasp = envelope(ctx, at, [[0.04, 0.5 * level], [duration * 0.6, 0.3 * level], [duration, 0]]);
+      mouth(ctx, at, duration, glottis(ctx, at, duration, (p) => 34 - 12 * p, { jitter: 0.4, shimmer: 0.7, skip: 0.15, sharp: 700, air: 0.6 }), from, to, rasp);
+      shape.connect(out);
+      rasp.connect(out);
+      at += duration + 0.04;
+    }
+    bubbles(ctx, out, t, at - t, 18, 0.08);
+    return at - t;
+  },
+
   /** Breath dragged in past something wet, with a thin note caught in it. */
   gasp(ctx, out, t) {
     const duration = rand(0.9, 1.2);

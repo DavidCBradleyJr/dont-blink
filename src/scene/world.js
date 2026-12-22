@@ -96,12 +96,15 @@ export class World {
     this.rig.reset();
     this.#show(null);
     this.room.dropPlaster(false);
+    this.room.setWrongs([]);
     this.#apply(0);
   }
 
-  /** @param {{ stage: number, state: object, ease: object }} next */
-  setStage({ stage, state, ease = {} }) {
+  /** @param {{ stage: number, state: object, ease: object, wrongs?: string[] }} next */
+  setStage({ stage, state, ease = {}, wrongs = [] }) {
     const target = { ...CALM, ...state };
+    if (wrongs.includes('closet')) target.closet = Math.max(target.closet, 0.11);
+    this.room.setWrongs(wrongs);
     this.stage = stage;
     this.stageTime = 0;
     for (const key of EASED) {
@@ -135,6 +138,7 @@ export class World {
     this.active.position.copy(at);
     if (spec.face) this.active.position.sub(face.clone().applyQuaternion(this.active.quaternion));
     this.enter = spec.enter ?? null;
+    this.lit = spec.lit ?? 1;
     this.basePosition = this.active.position.clone();
     this.baseRotation = this.active.quaternion.clone();
   }
@@ -248,7 +252,7 @@ export class World {
     this.faceLight.position.copy(facePosition).lerp(this.rig.home, 0.28).add(new Vector3(0.42, -0.34, 0));
     // Down at the foot of the bed that would put it inside the duvet.
     this.faceLight.position.y = Math.max(this.faceLight.position.y, 0.92);
-    this.lightFace(facePosition, 0.75);
+    this.lightFace(facePosition, 0.75 * this.lit);
   }
 
   /** @param {number} open 0 as sculpted, 1 unhinged. Only the rigged figure has a jaw to open. */

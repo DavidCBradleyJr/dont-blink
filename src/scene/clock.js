@@ -18,17 +18,22 @@ export class AlarmClock {
     this.texture = new CanvasTexture(this.canvas);
     this.texture.colorSpace = SRGBColorSpace;
     this.texture.anisotropy = 8;
-    const face = new Mesh(
+    this.face = new Mesh(
       new PlaneGeometry(0.336, 0.126),
       new MeshBasicMaterial({ map: this.texture, color: new Color(1.0, 0.25, 0.5), fog: false }),
     );
-    face.position.set(0, 0.075, 0.0655);
-    this.group.add(face);
+    this.face.position.set(0, 0.075, 0.0655);
+    this.group.add(this.face);
 
     this.light = new PointLight(0xff2a14, 0.34, 3.4, 1.7);
     this.light.position.set(0, 0.12, 0.2);
     this.group.add(this.light);
     this.set(0);
+  }
+
+  /** Reads backwards, as if seen from the other side. The game over screen still shows the true time. */
+  setMirrored(on) {
+    this.face.scale.x = on ? -1 : 1;
   }
 
   /** @param {number} seconds survived since 3:00:00 */
