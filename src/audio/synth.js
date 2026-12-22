@@ -57,6 +57,16 @@ function breathe(ctx, out, t, { duration, formants, level, rasp = 0 }) {
 export const SYNTH = {
   ...VOICE,
 
+  /** A bulb dying: mains buzz that stutters with the light, then the filament goes. */
+  bulb(ctx, out, t) {
+    const buzz = envelope(ctx, t, [[0.02, 0.22], [0.12, 0.02], [0.17, 0.26], [0.3, 0.03], [0.36, 0.3], [0.55, 0.4], [0.62, 0]]);
+    chain(tone(ctx, t, 0.62, 'sawtooth', 120), filter(ctx, 'bandpass', 1400, 0.8), buzz, out);
+    for (const at of [0.1, 0.28]) click(ctx, out, t + at, 3200, 0.5, 0.012);
+    click(ctx, out, t + 0.62, 2100, 1.6, 0.05, 2);
+    thump(ctx, out, t + 0.62, 190, 60, 0.5, 0.12);
+    return 0.8;
+  },
+
   heartbeat(ctx, out, t, { intensity = 0 } = {}) {
     const level = 0.42 + intensity * 0.5;
     const pitch = 62 + intensity * 14;

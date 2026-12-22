@@ -6,7 +6,7 @@ import { SYNTH } from './synth.js';
 const LEVELS = {
   heartbeat: 0.55, knob: 1.0, hinge: 1.3, floorboard: 0.8, step: 0.8, scratch: 1.2, shudder: 0.8, rustle: 1.2,
   rattle: 0.9, breath: 0.75, whisper: 1.4, ceiling: 0.95, drag: 0.7, sting: 0.6,
-  croak: 1.9, gasp: 1.6, moan: 1.3, jaw: 0.9, scream: 2.4,
+  croak: 1.9, gasp: 1.6, moan: 1.3, jaw: 0.9, scream: 2.4, bulb: 1.8,
 };
 const LOOKAHEAD = 0.15;
 

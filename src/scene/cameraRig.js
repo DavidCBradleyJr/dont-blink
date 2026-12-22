@@ -7,6 +7,7 @@ export class CameraRig {
   constructor() {
     this.camera = new PerspectiveCamera(62, 1, 0.04, 30);
     this.camera.rotation.order = 'YXZ';
+    this.fov = this.camera.fov;
     this.home = new Vector3(0, 1.28, 0.12);
     /** 0 on a wide screen, 1 on an upright phone. */
     this.upright = 0;
@@ -21,6 +22,8 @@ export class CameraRig {
     this.bias = { yaw: 0, pitch: 0 };
     this.biasNow = { yaw: 0, pitch: 0 };
     this.shake = 0;
+    /** 0..1, how far the lens has closed in on the room. */
+    this.push = 0;
     /** Set by a jumpscare: { offset, yaw, pitch, roll } added on top of the resting pose. */
     this.override = null;
   }
@@ -29,11 +32,16 @@ export class CameraRig {
     this.camera.aspect = aspect;
     // Hold the side walls and the clock in frame on narrow windows.
     const vertical = 2 * Math.atan(Math.tan(MathUtils.degToRad(88) / 2) / aspect);
-    this.camera.fov = MathUtils.clamp(MathUtils.radToDeg(vertical), 58, 104);
+    this.fov = MathUtils.clamp(MathUtils.radToDeg(vertical), 58, 104);
     // An upright phone still can't fit both walls, so the player sits further back
     // and turns further toward whatever is happening.
     this.upright = MathUtils.clamp((1.3 - aspect) / 0.7, 0, 1);
     this.home.z = MathUtils.lerp(0.12, 0.5, this.upright);
+    this.#lens();
+  }
+
+  #lens() {
+    this.camera.fov = this.fov * (1 - this.push);
     this.camera.updateProjectionMatrix();
   }
 
@@ -77,6 +85,7 @@ export class CameraRig {
       camera.position.y += Math.sin(t * 1.9 + 3) * 0.008 * s;
       this.shake = damp(this.shake, 0, 2.6, dt);
     }
+    this.#lens();
     camera.rotation.set(pitch, yaw, roll);
     camera.updateMatrixWorld();
   }

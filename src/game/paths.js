@@ -16,6 +16,8 @@
  *   hands   fingers over the mattress, 0..1  look    [yaw, pitch] nudge toward the threat
  *   figure  { pose, feet: [x,y,z] | face: [x,y,z], yaw?, pitch?, roll? }
  *           Without a yaw the figure turns to the player.
+ *           enter: { from: [x,y,z], during: [start, end] } slides it in from that offset, so a
+ *           door can swing open before there is anything in its way.
  *
  * Stage 5 is the jumpscare. Its motion lives in jumpscares.js, picked by `jumpscare`.
  */
@@ -32,9 +34,9 @@ const doorApproach = [
     loop: { cue: 'knob', every: [3.2, 5.5], at: 'door' },
   },
   {
-    state: { hall: 0.8, door: 0.36, look: [-0.07, 0], figure: { pose: 'peek', face: [0.535, 1.64, -4.12] } },
+    state: { hall: 0.8, door: 0.36, look: [-0.07, 0], figure: { pose: 'peek', face: [0.6, 1.64, -4.14], enter: { from: [0.3, 0, -0.75], during: [1.5, 3.1] } } },
     ease: { door: 1.7 },
-    cues: [['hinge', 0.0, 'door'], ['croak', 2.0, 'door']],
+    cues: [['hinge', 0.0, 'door'], ['croak', 2.6, 'door']],
     loop: { cue: ['croak', 'breath'], every: [3.5, 5.5], at: 'door' },
   },
   {
@@ -117,12 +119,12 @@ export const PATHS = {
         loop: { cue: ['croak', 'moan'], every: [3, 5], at: 'closet' },
       },
       {
-        state: { closet: 0.8, look: [0.08, 0.01], figure: { pose: 'stand', feet: [-1.0, 0, -2.7] } },
+        state: { closet: 0.8, look: [0.08, 0.01], figure: { pose: 'stand', feet: [-0.95, 0, -2.62] } },
         cues: [['hinge', 0, 'closet'], ['step', 0.2, 'closet'], ['step', 0.85, 'closet'], ['croak', 1.5, 'closet']],
         loop: { cue: ['croak', 'gasp'], every: [3, 4.4], at: 'closet' },
       },
       {
-        state: { closet: 0.8, look: [0.17, 0.05], figure: { pose: 'stand', face: [-0.78, 1.5, -0.85], pitch: 0.42, roll: 0.12 } },
+        state: { closet: 0.8, look: [0.17, 0.09], figure: { pose: 'stand', face: [-0.78, 1.5, -0.85], pitch: 0.42, roll: 0.12 } },
         cues: [['floorboard', 0, 'pillow'], ['gasp', 0.5, 'pillow'], ['croak', 1.9, 'pillow'], ['jaw', 4.6, 'pillow']],
         loop: { cue: ['croak', 'whisper'], every: [2.6, 3.8], at: 'pillow' },
       },

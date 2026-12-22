@@ -27,7 +27,7 @@ const LensShader = {
       float r2 = dot(c, c);
       vec2 fringe = c * r2 * (0.010 + uDread * 0.012);
       vec3 col = vec3(texture2D(tDiffuse, vUv + fringe).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - fringe).b);
-      col *= mix(1.0, smoothstep(0.86 - uDread * 0.12, 0.14, length(c * vec2(1.0, 0.92))), 0.88 + uDread * 0.12);
+      col *= mix(1.0, smoothstep(0.86 - uDread * 0.2, 0.14, length(c * vec2(1.0, 0.92))), 0.88 + uDread * 0.12);
       // Print it like film: crushed blacks, cold shadows, warm lamplight.
       float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col = mix(vec3(luma), col, 0.9 - uDread * 0.12);

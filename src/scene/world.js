@@ -1,4 +1,5 @@
 import { Color, FogExp2, Group, MathUtils, Mesh, MeshBasicMaterial, PointLight, Quaternion, Scene, SphereGeometry, Vector3 } from 'three';
+import { LENS_PUSH, LIGHTS_OUT } from '../config.js';
 import { ANCHORS, Bedroom, CLOSET, ROOM } from './bedroom.js';
 import { CameraRig } from './cameraRig.js';
 import { buildFigure, buildHand } from './figure.js';
@@ -10,9 +11,22 @@ const EASED = ['hall', 'feet', 'door', 'closet', 'eyes', 'hands'];
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 16));
 const smooth = (t) => t * t * (3 - 2 * t);
 
+/** A light going out, `t` seconds after it starts to. */
+const DYING = {
+  fade: (t) => 1 - MathUtils.smoothstep(t, 0, 1.6),
+  /** Stutters twice, flares, and is gone. */
+  fail(t) {
+    if (t <= 0) return 1;
+    if (t < 0.55) return Math.sin(t * 61) * Math.sin(t * 23) > 0.1 ? 0.12 : 0.85;
+    return t < 0.63 ? 1.7 : 0;
+  },
+};
+
 /** Everything in 3D: turns stage states from paths.js into a room that moves. */
 export class World {
-  constructor(models) {
+  /** @param {object} models @param {(light: string) => void} [onBulbFail] called as each bulb starts to fail */
+  constructor(models, onBulbFail) {
+    this.onBulbFail = onBulbFail;
     this.models = models;
     this.scene = new Scene();
     this.scene.background = new Color(0x010204);
@@ -77,6 +91,7 @@ export class World {
     this.stage = 0;
     this.stageTime = 0;
     this.dread = 0;
+    this.dying = new Set();
     this.jumpscare = null;
     this.rig.reset();
     this.#show(null);
@@ -119,6 +134,7 @@ export class World {
     this.active.rotation.set(spec.pitch ?? 0, yaw, spec.roll ?? 0, 'YXZ');
     this.active.position.copy(at);
     if (spec.face) this.active.position.sub(face.clone().applyQuaternion(this.active.quaternion));
+    this.enter = spec.enter ?? null;
     this.basePosition = this.active.position.clone();
     this.baseRotation = this.active.quaternion.clone();
   }
@@ -142,6 +158,8 @@ export class World {
     this.dread = MathUtils.damp(this.dread, this.jumpscare ? 1 : this.stage / 5, this.jumpscare ? 12 : 1.6, dt);
     const beat = (this.time * (1 + this.dread * 0.9)) % 1;
     const pulse = Math.exp(-beat * 9) + Math.exp(-(((beat - 0.28) * 14) ** 2)) * 0.6;
+    this.#killLights();
+    this.rig.push = this.dread * LENS_PUSH;
     this.room.setDread(this.dread, Math.min(1, pulse));
     this.#apply(dt);
     this.room.update(dt);
@@ -155,6 +173,18 @@ export class World {
     } else {
       this.#idle();
       this.rig.update(dt, this.stage);
+    }
+  }
+
+  #killLights() {
+    for (const [name, { stage, after, how }] of Object.entries(LIGHTS_OUT)) {
+      // A stage that was skipped, or blinked through, takes its light with it.
+      const t = this.stage < stage ? -1 : this.stage > stage ? Infinity : this.stageTime - after;
+      this.room.power[name] = DYING[how](t);
+      if (t > 0 && !this.dying.has(name)) {
+        this.dying.add(name);
+        if (how === 'fail' && t !== Infinity && (name !== 'hall' || this.values.hall > 0)) this.onBulbFail?.(name);
+      }
     }
   }
 
@@ -201,6 +231,10 @@ export class World {
       return;
     }
     active.position.copy(this.basePosition);
+    if (this.enter) {
+      const { from, during } = this.enter;
+      active.position.addScaledVector(new Vector3(...from), 1 - MathUtils.smoothstep(this.stageTime, ...during));
+    }
     active.position.y += Math.sin(time * 1.1) * 0.004;
     active.quaternion.copy(this.baseRotation).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.sin(time * 0.5) * 0.008));
     const { head, headRest, face, tilt, jaw } = active.userData;
