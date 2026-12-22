@@ -19,9 +19,9 @@ Every merge to `main` runs the tests and deploys to https://davidcbradleyjr.gith
 
 ## Rules
 
-- Eyes shut for 120 ms is one blink, and the threat moves one stage.
+- Eyes shut for 120 ms is one blink, and the threat usually moves one stage. Now and then a blink changes nothing, and once a run it may back off, then return at least as close as it was.
 - Still shut at 600 ms, it moves again, and then every 500 ms until you look.
-- The first beat fades in by itself after four calm seconds. The fifth blink is the jumpscare.
+- The first beat fades in by itself after four calm seconds. The jumpscare comes on the fifth blink at the earliest, and the ninth at the latest.
 - If the camera loses your face, you get a warning. After 1.5 seconds it counts as closed eyes.
 
 Each run picks one of four paths at random, never the same one twice in a row. Pick a specific one in Settings.
@@ -35,7 +35,7 @@ Each run picks one of four paths at random, never the same one twice in a row. P
 
 - **Models:** drop `.glb` files in `public/models/`. See [its README](public/models/README.md).
 - **Sounds:** drop `.mp3`, `.wav` or `.ogg` files in `public/audio/`. See [its README](public/audio/README.md).
-- **Tuning:** timings, thresholds, light levels and model placement are in `src/config.js`.
+- **Tuning:** timings, thresholds, how often it holds back (`NERVE`), light levels and model placement are in `src/config.js`.
 - **Scares:** each stage of each path is data in `src/game/paths.js`. So are the small things that change around the room (`WRONGS`). Jumpscare motion is in `src/scene/jumpscares.js`.
 
 ## Privacy

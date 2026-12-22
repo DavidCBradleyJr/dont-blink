@@ -60,6 +60,9 @@ const doorApproach = [
   },
 ];
 
+/** The room after it backs off: everything shut, silent, and lit again. Too silent, if the player holds out. */
+export const GONE = { state: {}, cues: [['whisper', 9, 'pillow']] };
+
 export const PATHS = {
   door: {
     name: 'The Door',

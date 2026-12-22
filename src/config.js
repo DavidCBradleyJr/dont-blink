@@ -53,6 +53,18 @@ export const GAME = {
   firstBeatDelay: 4,
 };
 
+/** What keeps the player from learning the pattern. Holding the eyes shut always brings it closer. */
+export const NERVE = {
+  /** Chance that a blink changes nothing, and the most times that happens in one run. */
+  spare: 0.22,
+  maxSpares: 2,
+  /** Chance that a blink finds it gone and the lights back on, and the most times per run. */
+  retreat: 0.3,
+  maxRetreats: 1,
+  /** It only backs off from these stages. */
+  retreatFrom: [2, 3, 4],
+};
+
 /** The game over picture: a webcam still of the player with the Lidless behind them. */
 export const PHOTO = {
   /** Seconds into the jumpscare to take it, once the player has had time to react. */

@@ -210,7 +210,8 @@ function tick(now, dt) {
         state.darkUntil = now + MIN_BLACKOUT;
         ui.blinks(state.blinks);
       }
-      director.advance(advances);
+      for (let i = 0; i < blinks; i++) director.blink();
+      director.advance(advances - blinks);
       if (state.screen === 'playing') world.room.clock.set(state.seconds);
     }
   }
