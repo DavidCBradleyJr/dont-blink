@@ -145,9 +145,11 @@ output { font-variant-numeric: tabular-nums; color: var(--dim); }
 .modes + .actions { margin-top: 1rem; }
 #settings .aside { color: var(--dim); font-size: 0.92rem; }
 
-#warning, #prompt { position: fixed; left: 50%; transform: translateX(-50%); text-align: center; width: max-content; max-width: min(90vw, 34rem); pointer-events: none; opacity: 0; transition: opacity 0.3s; text-shadow: 0 0 12px #000, 0 0 3px #000; }
+#warning, #prompt, #pad-asleep { position: fixed; left: 50%; transform: translateX(-50%); text-align: center; width: max-content; max-width: min(90vw, 34rem); pointer-events: none; opacity: 0; transition: opacity 0.3s; text-shadow: 0 0 12px #000, 0 0 3px #000; }
 #warning { top: 16vh; font-size: 1.5rem; line-height: 1.25; text-wrap: balance; padding: 0.3rem 1rem 0.45rem; border-radius: 4px; background: #02030690; }
 #prompt { bottom: 9vh; font-size: 1.2rem; padding: 0.7rem 1.2rem 0.8rem; border-radius: 4px; background: #020306a8; }
+#pad-asleep { top: 6vh; font-size: 1.1rem; padding: 0.3rem 1rem 0.45rem; border-radius: 4px; background: #020306c0; }
+[data-screen='playing'] #pad-asleep.on, [data-screen='calibrating'] #pad-asleep.on { opacity: 1; }
 #warning.on, [data-screen='playing'] #prompt.on { opacity: 1; }
 #notice.on ~ #prompt { opacity: 0; }
 #prompt kbd { display: inline-block; min-width: 1.7em; margin-right: 0.35rem; padding: 0 0.4rem; font: inherit; border: 1px solid #ffffff80; border-radius: 4px; }

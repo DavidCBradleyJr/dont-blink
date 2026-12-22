@@ -289,6 +289,7 @@ function turnToFace(dt) {
 function tick(now, dt) {
   state.now = now;
   const held = input.read(dt, ui.settings.look);
+  ui.controller(input.padState, input.pad);
   state.nodding = walking() && state.mode === 'space' && weary.update(dt, held.blink || state.space);
   const closure = readEyes(now);
   const playing = state.screen === 'playing' && !state.paused;
@@ -356,7 +357,7 @@ function render(now) {
 /** Controller buttons outside the game: move between controls, change them, press them. */
 function onMenu(button) {
   // A controller press may not count as a gesture, so this can need one real tap or key first.
-  audio.resume();
+  if (!state.paused) audio.resume();
   if (button === 'start' && ['title', 'playing', 'over'].includes(state.screen)) ui.toggleSettings();
   else if (walking() || (state.screen === 'playing' && !state.paused)) return;
   else if (button === 'b' && ui.settingsOpen) ui.toggleSettings(false);
@@ -366,7 +367,7 @@ function onMenu(button) {
 }
 
 addEventListener('keydown', (event) => {
-  audio.resume();
+  if (!state.paused) audio.resume();
   const typing = event.target.closest?.('input, select');
   if (event.code === 'Space' && state.screen !== 'title' && state.screen !== 'over' && !ui.settingsOpen) {
     event.preventDefault();

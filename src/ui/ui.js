@@ -111,7 +111,7 @@ export class UI {
     for (const radio of document.getElementsByName('game')) radio.checked = radio.value === game;
     $('title-lede').textContent = LEDES[game] ?? LEDES.out;
     $('start-space').textContent = out ? 'Play without a camera' : isTouch ? 'Play by touch' : 'Test with Spacebar';
-    $('space-help').textContent = out ? `${CONTROLS[isTouch ? 'touch' : 'keys']}${isTouch ? '' : ' A controller works too.'}` : isTouch ? 'By touch, hold the screen to close your eyes.' : 'In Spacebar mode, hold Space to close your eyes.';
+    $('space-help').textContent = out ? `${CONTROLS[isTouch ? 'touch' : 'keys']}` : isTouch ? 'By touch, hold the screen to close your eyes.' : 'In Spacebar mode, hold Space to close your eyes.';
     document.body.classList.toggle('clip', clip);
     $('clip-toggle').checked = clip;
     $('threshold-value').textContent = threshold.toFixed(2);
@@ -186,6 +186,21 @@ export class UI {
     if (!say) return;
     $('warning').textContent = WARNINGS[what];
     this.warnTimer = setTimeout(() => $('warning').classList.remove('on'), 4200);
+  }
+
+  /**
+   * Says whether a controller is working, since a sleeping one looks just like a broken one.
+   * @param {'ready'|'asleep'|'none'} state @param {Gamepad|null} pad
+   */
+  controller(state, pad) {
+    this.pad = pad;
+    if (state === 'ready') this.padSeen = true;
+    const key = `${state}|${this.padSeen}`;
+    if (key === this.padShown) return;
+    this.padShown = key;
+    $('pad-status').textContent = state === 'ready' ? 'Controller connected.' : isTouch ? 'Using a controller? Tap the screen, then press any button on it.' : 'Using a controller? Press any button on it.';
+    // Only worth interrupting a player who has been using one.
+    $('pad-asleep').classList.toggle('on', state === 'asleep' && Boolean(this.padSeen));
   }
 
   /** What the Use button would do now. @param {string|null} target @param {'keys'|'pad'|'touch'} [device] */
@@ -287,6 +302,7 @@ export class UI {
         : `Starts working once the camera is on. Without it, ${HOLD} to close your eyes.`;
     const camera = mode === 'camera' ? `Raw score ${tracker.raw.toFixed(2)}, open-eye baseline ${tracker.baseline.toFixed(2)}` : `Input: ${isTouch ? 'Touch' : 'Spacebar'}`;
     const stage = night?.running ? `\nKeep it out: ${night.phase}${night.target ? `, ${night.target}` : ''}` : director.path ? `\n${director.path.name}, stage ${director.stage} of ${GAME.lastStage}` : '';
-    $('debug').textContent = camera + stage;
+    const pad = this.pad ? `${this.pad.id} (${this.pad.mapping || 'unknown'} layout, ${this.pad.buttons.length} buttons, ${this.pad.axes.length} axes)` : 'none found';
+    $('debug').textContent = `${camera}${stage}\nController: ${pad}. ${document.hasFocus() ? 'Page has focus.' : 'Page is waiting for a tap.'}`;
   }
 }

@@ -29,6 +29,8 @@ Every merge to `main` runs the tests and deploys to https://davidcbradleyjr.gith
 | Use | Hold `E` or the left button | Hold A or RT | The button that appears |
 | Blink (no camera) | `Space` | B or LT | Blink button |
 
+On an iPhone or iPad, tap the page first and then press a button: Safari and Chrome hide controllers from a page until it has been tapped. Settings shows what the browser reports.
+
 - It tries one way in at a time. Stand close and hold Use to shut it. Each blink lets it push 10% further.
 - When it is under the bed, get off the floor and stay in bed until it goes.
 - If it gets in, it only moves while you aren't looking. Stare without blinking and it leaves: 4 seconds the first time, longer after that.

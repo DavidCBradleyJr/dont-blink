@@ -135,6 +135,8 @@ export const NIGHT = {
   rampSeconds: 150,
   /** After that, how much faster it gets over each further stretch that long. */
   haste: 0.7,
+  /** Light in the hallway behind the door, 0 off to 1 lit. Enough to show feet under it, and no more. */
+  hallLight: 0.04,
   /** Quiet before the first try, and between tries. */
   firstWait: 5,
   wait: [5, 1.1],
