@@ -18,9 +18,23 @@
  *           Without a yaw the figure turns to the player.
  *           enter: { from: [x,y,z], during: [start, end] } slides it in from that offset, so a
  *           door can swing open before there is anything in its way.
+ *           lit: 0 a shape with eyes .. 1 fully seen, the default. Hold the full look back until stage 4.
  *
  * Stage 5 is the jumpscare. Its motion lives in jumpscares.js, picked by `jumpscare`.
  */
+
+/**
+ * Small things that are different after a blink, and stay different. One is picked at random for each
+ * of these stages. `not` lists paths where it would collide with the figure or give nothing away.
+ */
+export const WRONG_STAGES = [1, 2, 3];
+export const WRONGS = {
+  chair: { not: ['closet'] },
+  coat: {},
+  portrait: {},
+  clock: {},
+  closet: { not: ['closet'] },
+};
 
 const doorApproach = [
   {
@@ -34,13 +48,13 @@ const doorApproach = [
     loop: { cue: 'knob', every: [3.2, 5.5], at: 'door' },
   },
   {
-    state: { hall: 0.8, door: 0.36, look: [-0.07, 0], figure: { pose: 'peek', face: [0.6, 1.64, -4.14], enter: { from: [0.3, 0, -0.75], during: [1.5, 3.1] } } },
+    state: { hall: 0.8, door: 0.36, look: [-0.07, 0], figure: { pose: 'peek', lit: 0, face: [0.6, 1.64, -4.14], enter: { from: [0.3, 0, -0.75], during: [1.5, 3.1] } } },
     ease: { door: 1.7 },
     cues: [['hinge', 0.0, 'door'], ['croak', 2.6, 'door']],
     loop: { cue: ['croak', 'breath'], every: [3.5, 5.5], at: 'door' },
   },
   {
-    state: { hall: 1, door: 0.72, look: [-0.06, 0.01], figure: { pose: 'stand', feet: [0.6, 0, -3.45] } },
+    state: { hall: 1, door: 0.72, look: [-0.06, 0.01], figure: { pose: 'stand', feet: [0.6, 0, -3.45], lit: 0 } },
     cues: [['hinge', 0.0, 'door'], ['step', 0.25, 'door'], ['step', 0.95, 'door'], ['gasp', 1.7, 'door']],
     loop: { cue: ['croak', 'croak', 'gasp'], every: [3, 5], at: 'door' },
   },
@@ -84,7 +98,7 @@ export const PATHS = {
         loop: { cue: ['rustle', 'croak'], every: [3, 5], at: 'foot' },
       },
       {
-        state: { hands: 1, look: [0, -0.04], figure: { pose: 'stand', face: [-0.1, 0.9, -1.98], roll: 0.12 } },
+        state: { hands: 1, look: [0, -0.04], figure: { pose: 'stand', face: [-0.1, 0.8, -1.98], roll: 0.12, lit: 0.06 } },
         cues: [['rustle', 0, 'foot'], ['gasp', 0.6, 'foot'], ['croak', 2.2, 'foot']],
         loop: { cue: ['croak', 'gasp'], every: [2.8, 4.2], at: 'foot' },
       },
@@ -119,7 +133,7 @@ export const PATHS = {
         loop: { cue: ['croak', 'moan'], every: [3, 5], at: 'closet' },
       },
       {
-        state: { closet: 0.8, look: [0.08, 0.01], figure: { pose: 'stand', feet: [-0.95, 0, -2.62] } },
+        state: { closet: 0.8, look: [0.08, 0.01], figure: { pose: 'stand', feet: [-0.95, 0, -2.62], lit: 0.06 } },
         cues: [['hinge', 0, 'closet'], ['step', 0.2, 'closet'], ['step', 0.85, 'closet'], ['croak', 1.5, 'closet']],
         loop: { cue: ['croak', 'gasp'], every: [3, 4.4], at: 'closet' },
       },

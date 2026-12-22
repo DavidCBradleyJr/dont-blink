@@ -6,9 +6,12 @@ import { SYNTH } from './synth.js';
 const LEVELS = {
   heartbeat: 0.55, knob: 1.0, hinge: 1.3, floorboard: 0.8, step: 0.8, scratch: 1.2, shudder: 0.8, rustle: 1.2,
   rattle: 0.9, breath: 0.75, whisper: 1.4, ceiling: 0.95, drag: 0.7, sting: 0.6,
-  croak: 1.9, gasp: 1.6, moan: 1.3, jaw: 0.9, scream: 2.4, bulb: 1.8,
+  ear: 2.2, croak: 1.9, gasp: 1.6, moan: 1.3, jaw: 0.9, scream: 2.4, bulb: 1.8,
 };
 const LOOKAHEAD = 0.15;
+/** The room as heard with eyes open, and through the dark of closed ones. */
+const OPEN_HZ = 20000;
+const DARK_HZ = 700;
 
 /**
  * Plays every sound in the game. A file in public/audio named after a sound
@@ -43,6 +46,10 @@ export class AudioEngine {
     limiter.attack.value = 0.002;
     limiter.release.value = 0.16;
     this.master.connect(limiter).connect(ctx.destination);
+    // Everything but the breath at your ear, so shutting your eyes can push the room away.
+    this.world = filter(ctx, 'lowpass', OPEN_HZ, 0.5);
+    this.worldLevel = ctx.createGain();
+    this.world.connect(this.worldLevel).connect(this.master);
 
     // A small wooden room.
     const length = Math.floor(ctx.sampleRate * 1.1);
@@ -55,7 +62,7 @@ export class AudioEngine {
     reverb.buffer = impulse;
     this.reverbSend = ctx.createGain();
     this.reverbSend.gain.value = 0.32;
-    this.reverbSend.connect(filter(ctx, 'lowpass', 2600)).connect(reverb).connect(this.master);
+    this.reverbSend.connect(filter(ctx, 'lowpass', 2600)).connect(reverb).connect(this.world);
   }
 
   async #loadSamples() {
@@ -104,9 +111,10 @@ export class AudioEngine {
   /**
    * @param {string} name a key of SYNTH, or a file in public/audio
    * @param {{x:number,y:number,z:number}|null} at where it comes from, or null for inside your head
+   * @returns {GainNode|undefined} its level, to cut it short with
    */
   play(name, at = null, options = {}) {
-    if (!this.ctx) return;
+    if (!this.ctx) return undefined;
     const { ctx } = this;
     const t = options.time ?? ctx.currentTime + 0.005;
     const out = ctx.createGain();
@@ -126,7 +134,7 @@ export class AudioEngine {
       tail = panner;
       tail.connect(this.reverbSend);
     }
-    tail.connect(this.master);
+    tail.connect(name === 'ear' ? this.master : this.world);
 
     let seconds;
     const sample = this.samples.get(name);
@@ -140,13 +148,14 @@ export class AudioEngine {
       seconds = SYNTH[name](ctx, out, t, options);
     } else {
       console.warn(`Unknown sound "${name}"`);
-      return;
+      return undefined;
     }
     // Drop the finished sound's nodes from the graph.
     setTimeout(() => {
       out.disconnect();
       tail.disconnect();
     }, (t - ctx.currentTime + seconds + 0.5) * 1000);
+    return out;
   }
 
   startRoom() {
@@ -163,7 +172,7 @@ export class AudioEngine {
     const out = ctx.createGain();
     out.gain.setValueAtTime(0, ctx.currentTime);
     out.gain.linearRampToValueAtTime(1, ctx.currentTime + 2.5);
-    out.connect(this.master);
+    out.connect(this.world);
     const drone = { out, nodes: [], lowpass: filter(ctx, 'lowpass', 260, 0.6), sour: ctx.createGain() };
     drone.lowpass.connect(out);
     drone.sour.gain.value = 0;
@@ -225,6 +234,27 @@ export class AudioEngine {
     lowpass.frequency.setTargetAtTime(260 - stage * 30, t, 1);
     lowpass.Q.setTargetAtTime(0.6 + stage * 0.9, t, 1);
     sour.gain.setTargetAtTime(stage * stage * 0.045, t, 1.4);
+  }
+
+  /**
+   * While the player's eyes are shut the room goes dull, and something breathes right beside them.
+   * It stops the moment they look.
+   * @param {boolean} on @param {import('three').Vector3} head
+   */
+  setDark(on, head) {
+    if (!this.ctx || on === Boolean(this.breathing)) return;
+    const t = this.ctx.currentTime;
+    this.world.frequency.setTargetAtTime(on ? DARK_HZ : OPEN_HZ, t, on ? 0.04 : 0.02);
+    this.worldLevel.gain.setTargetAtTime(on ? 0.55 : 1, t, 0.03);
+    if (on) {
+      this.side = -(this.side ?? 1);
+      this.breathing = this.play('ear', { x: head.x + this.side * 0.16, y: head.y, z: head.z + 0.05 });
+      // Faint while it is still outside the room.
+      this.breathing.gain.value *= 0.3 + Math.min(1, this.stage / 4) * 0.7;
+    } else {
+      this.breathing.gain.setTargetAtTime(0, t, 0.025);
+      this.breathing = null;
+    }
   }
 
   update() {

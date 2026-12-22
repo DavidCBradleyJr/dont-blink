@@ -364,8 +364,7 @@ export class Bedroom {
 
   #chair() {
     const chair = new Group();
-    chair.position.set(-1.45, 0, -3.72);
-    chair.rotation.y = 0.55;
+    this.chair = chair;
     this.root.add(chair);
     const model = this.models.get('chair');
     if (model) {
@@ -391,12 +390,13 @@ export class Bedroom {
     coat.position.set(0, 0.86, -0.18);
     coat.castShadow = coat.receiveShadow = true;
     chair.add(coat);
+    this.coat = coat;
   }
 
   #clutter() {
     const frame = new Group();
     frame.position.set(-0.75, 1.62, ROOM.front + 0.015);
-    frame.rotation.z = 0.05;
+    this.portrait = frame;
     this.root.add(frame);
     box(frame, this.wood, [-0.2, 0.2], [-0.26, 0.26], [-0.01, 0.012]);
     box(frame, std(0x4a4a48, 0.25), [-0.165, 0.165], [-0.225, 0.225], [0.01, 0.016]);
@@ -408,6 +408,15 @@ export class Bedroom {
     bust.scale.set(1, 0.8, 0.03);
     bust.position.set(0, -0.13, 0.016);
     frame.add(face, bust);
+    // Too wide, and too low on the face. Only there once the portrait has noticed the player.
+    this.portraitEyes = new Group();
+    for (const x of [-0.021, 0.021]) {
+      const eye = new Mesh(new SphereGeometry(0.0075, 12, 10), new MeshBasicMaterial({ color: 0xb9b3a0, fog: false }));
+      eye.position.set(x, 0.052, 0.021);
+      eye.scale.z = 0.3;
+      this.portraitEyes.add(eye);
+    }
+    frame.add(this.portraitEyes);
 
     const rug = new Mesh(new CylinderGeometry(0.85, 0.85, 0.012, 48), std(0x3a2a2c, 1));
     rug.scale.set(1.2, 1, 0.75);
@@ -686,6 +695,21 @@ export class Bedroom {
     this.nightlight.intensity = level(ROOM_LIGHT.nightlight) * nightlight;
     this.nightlightGlow.color.setRGB(1.5, 0.72, 0.24).multiplyScalar(0.03 + nightlight * 0.97);
     this.clock.light.intensity = level(ROOM_LIGHT.clock) * (1 + pulse * dread * 0.7);
+  }
+
+  /**
+   * Puts the furniture where it belongs, except for what has gone wrong so far.
+   * @param {string[]} wrongs keys of WRONGS in paths.js. The closet is opened by the world.
+   */
+  setWrongs(wrongs) {
+    const has = (name) => wrongs.includes(name);
+    // From the corner to the foot of the bed, turned to face the player.
+    this.chair.position.set(...(has('chair') ? [-0.72, 0, -2.7] : [-1.45, 0, -3.72]));
+    this.chair.rotation.y = has('chair') ? 0.25 : 0.55;
+    if (this.coat) this.coat.visible = !has('coat');
+    this.portrait.rotation.z = has('portrait') ? -0.16 : 0.05;
+    this.portraitEyes.visible = has('portrait');
+    this.clock.setMirrored(has('clock'));
   }
 
   dropPlaster(on) {

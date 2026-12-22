@@ -204,6 +204,7 @@ function tick(now, dt) {
   // Losing track of the face is not a blink, so it leaves the screen visible.
   const seen = state.mode === 'space' || now - tracker.lastFaceAt < FACE_LOST.graceMs;
   const shut = playing && ((detector.closed && seen) || now < state.darkUntil);
+  audio.setDark(state.screen === 'playing' && playing && detector.closed && seen, world.rig.camera.position);
   state.lid = shut ? Math.min(1, state.lid + dt / LID_CLOSE) : Math.max(0, state.lid - dt / LID_OPEN);
   ui.eyes({ closure, shut: state.screen === 'playing' ? detector.closed : closure >= ui.settings.threshold, mode: state.mode, tracker, director });
 
