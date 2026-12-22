@@ -1,5 +1,5 @@
 import { Color, FogExp2, Group, MathUtils, Mesh, MeshBasicMaterial, PointLight, Quaternion, Scene, SphereGeometry, Vector3 } from 'three';
-import { LENS_PUSH, LIGHTS_OUT } from '../config.js';
+import { LENS_PUSH, LIGHTS_OUT, NIGHT } from '../config.js';
 import { ANCHORS, Bedroom } from './bedroom.js';
 import { CameraRig } from './cameraRig.js';
 import { buildFigure, buildHand } from './figure.js';
@@ -161,7 +161,7 @@ export class World {
     ease('door', open.door * 0.36);
     ease('closet', open.closet * 0.5);
     ease('window', open.window, 7);
-    ease('hall', trying === 'door' || open.door > 0 ? 0.6 + open.door * 0.4 : 0, 2.5);
+    ease('hall', trying === 'door' || open.door > 0 ? NIGHT.hallLight : 0, 2.5);
     ease('feet', trying === 'door' ? 1 : 0, 3);
     ease('eyes', trying === 'closet' ? MathUtils.smoothstep(open.closet, 0.3, 0.6) : 0, 6);
     ease('hands', phase === 'under' ? MathUtils.smoothstep(phaseTime, 1.5, 4.5) : 0, 4);

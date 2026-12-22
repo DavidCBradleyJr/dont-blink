@@ -8,10 +8,12 @@ const TOUCH_TURN = 0.0055;
 /** Pixels a thumb travels for full speed. */
 const THUMB = 52;
 
+const IS_TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 1;
+
 const MOVE_KEYS = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], KeyD: [1, 0] };
 const TURN_KEYS = { ArrowLeft: 1, ArrowRight: -1 };
 const USE_KEYS = ['KeyE', 'Enter'];
-/** Standard gamepad layout. */
+/** Standard gamepad layout. Pads that report no layout mostly follow it too. */
 const PAD = { a: 0, b: 1, lb: 4, rb: 5, lt: 6, rt: 7, start: 9, up: 12, down: 13, left: 14, right: 15 };
 
 /**
@@ -32,8 +34,11 @@ export class Input {
     this.thumb = null;
     this.gaze = null;
     this.padWas = [];
+    this.pad = null;
+    this.padIndex = null;
+    this.layouts = new Map();
     /** 'keys' | 'pad' | 'touch', whichever was used last, for the prompts. */
-    this.device = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+    this.device = IS_TOUCH ? 'touch' : 'keys';
 
     addEventListener('keydown', (event) => {
       if (!isWalking() || event.target.closest?.('input, select') || event.ctrlKey || event.metaKey) return;
@@ -165,8 +170,7 @@ export class Input {
     }
     const pad = this.#pad();
     if (pad) {
-      const [lx, ly] = stickOf(pad, 0);
-      const [rx, ry] = stickOf(pad, 2);
+      const [[lx, ly], [rx, ry]] = this.#sticks(pad);
       move.x += lx;
       move.y -= ly;
       // Squared, so small tilts aim finely.
@@ -180,22 +184,52 @@ export class Input {
     return { move, look, use, blink };
   }
 
+  /** Whichever controller was touched last, or the only one there is. */
   #pad() {
-    const pad = [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected && p.mapping === 'standard') ?? null;
-    if (!pad) return null;
-    const now = pad.buttons.map((b) => b.pressed);
-    const pressed = (i) => now[i] && !this.padWas[i];
-    if (now.some(Boolean) || pad.axes.some((v) => Math.abs(v) > 0.4)) this.device = 'pad';
-    for (const [name, i] of Object.entries(PAD)) if (pressed(i)) this.onMenu(name);
+    const pads = [...(navigator.getGamepads?.() ?? [])].filter((p) => p && p.connected !== false && p.buttons.length >= 4 && p.axes.length >= 2);
+    const busy = pads.find((p) => p.buttons.some(isDown) || this.#sticks(p).flat().some((v) => Math.abs(v) > 0.4));
+    if (busy) this.padIndex = busy.index;
+    const pad = pads.find((p) => p.index === this.padIndex) ?? pads[0] ?? null;
+    this.pad = pad;
+    if (!pad) {
+      this.padWas = [];
+      return null;
+    }
+    if (pad === busy) this.device = 'pad';
+    const now = pad.buttons.map(isDown);
+    const was = this.padWas;
     this.padWas = now;
+    for (const [name, i] of Object.entries(PAD)) if (now[i] && !was[i]) this.onMenu(name);
     return pad;
+  }
+
+  /** Left and right stick as [x, y] each. */
+  #sticks(pad) {
+    if (pad.mapping === 'standard') return [stickOf(pad.axes[0], pad.axes[1]), stickOf(pad.axes[2], pad.axes[3])];
+    // An unknown layout can list its triggers among the axes. Those rest at one end, sticks rest in the middle.
+    if (!this.layouts.has(pad.id)) {
+      const [rx = 2, ry = 3] = pad.axes.map((_, i) => i).filter((i) => i > 1 && Math.abs(pad.axes[i]) < 0.5);
+      this.layouts.set(pad.id, [rx, ry]);
+    }
+    const [rx, ry] = this.layouts.get(pad.id);
+    return [stickOf(pad.axes[0], pad.axes[1]), stickOf(pad.axes[rx], pad.axes[ry])];
+  }
+
+  /**
+   * iPhones and iPads hide controllers from a page until it has been tapped, and again after a
+   * permission prompt. A page they are hidden from does not have focus, which is how to tell.
+   * @returns {'ready'|'asleep'|'none'}
+   */
+  get padState() {
+    if (IS_TOUCH && !document.hasFocus()) return 'asleep';
+    return this.pad ? 'ready' : 'none';
   }
 }
 
-const down = (pad, i) => Boolean(pad.buttons[i]?.pressed);
+const isDown = (button) => button.pressed || button.value > 0.5;
+const down = (pad, i) => Boolean(pad.buttons[i] && isDown(pad.buttons[i]));
 
-function stickOf(pad, i) {
-  const [x, y] = [pad.axes[i] ?? 0, pad.axes[i + 1] ?? 0];
+function stickOf(x = 0, y = 0) {
   const tilt = Math.hypot(x, y);
   if (tilt < DEAD_ZONE) return [0, 0];
   const scale = Math.min(1, (tilt - DEAD_ZONE) / (1 - DEAD_ZONE)) / tilt;
