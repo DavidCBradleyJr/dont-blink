@@ -17,7 +17,7 @@ body[data-screen='playing'] { cursor: none; }
 body.settings-open { cursor: auto; }
 
 /* Keeps the title readable where moonlight crosses it. */
-main::before { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s; background: radial-gradient(110% 95% at 0% 100%, #020306e0 0%, #020306b0 38%, #02030600 72%); }
+main::before { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s; background: radial-gradient(110% 95% at 0% 100%, #020306e0 0%, #020306c8 42%, #02030600 72%); }
 [data-screen='title'] main::before, [data-screen='calibrating'] main::before { opacity: 1; }
 
 .panel {
@@ -132,3 +132,40 @@ output { font-variant-numeric: tabular-nums; color: var(--dim); }
   .actions { margin-top: 1rem; }
 }
 @media (prefers-reduced-motion: reduce) { h1 { animation: none; } }
+
+/* The get-up game */
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.modes { display: flex; gap: 1.8rem; margin-top: 1.4rem; padding: 0; border: 0; }
+.modes label { display: flex; align-items: center; min-height: 44px; cursor: pointer; font-size: 1.25rem; color: var(--dim); }
+.modes input { position: absolute; opacity: 0; }
+.modes span { padding-bottom: 0.15rem; border-bottom: 2px solid transparent; transition: color 0.15s; }
+.modes label:hover span { color: var(--bone); }
+.modes input:checked + span { color: var(--bone); border-color: var(--led); }
+.modes input:focus-visible + span { outline: 2px solid var(--led); outline-offset: 5px; }
+.modes + .actions { margin-top: 1rem; }
+#settings .aside { color: var(--dim); font-size: 0.92rem; }
+
+#warning, #prompt { position: fixed; left: 50%; transform: translateX(-50%); text-align: center; width: max-content; max-width: min(90vw, 34rem); pointer-events: none; opacity: 0; transition: opacity 0.3s; text-shadow: 0 0 12px #000, 0 0 3px #000; }
+#warning { top: 16vh; font-size: 1.5rem; line-height: 1.25; text-wrap: balance; padding: 0.3rem 1rem 0.45rem; border-radius: 4px; background: #02030690; }
+#prompt { bottom: 9vh; font-size: 1.2rem; padding: 0.7rem 1.2rem 0.8rem; border-radius: 4px; background: #020306a8; }
+#warning.on, [data-screen='playing'] #prompt.on { opacity: 1; }
+#notice.on ~ #prompt { opacity: 0; }
+#prompt kbd { display: inline-block; min-width: 1.7em; margin-right: 0.35rem; padding: 0 0.4rem; font: inherit; border: 1px solid #ffffff80; border-radius: 4px; }
+#prompt small { display: block; margin-top: 0.6rem; font-size: 0.95rem; line-height: 1.4; color: #c6cbd4; text-wrap: balance; }
+
+#stick { position: fixed; width: 116px; height: 116px; margin: -58px 0 0 -58px; border-radius: 50%; border: 1px solid #ffffff40; pointer-events: none; opacity: 0; transition: opacity 0.15s; }
+#stick.on { opacity: 1; }
+#stick i { position: absolute; inset: 34px; border-radius: 50%; background: #ffffff40; }
+#touch-use, #touch-blink { position: fixed; display: none; min-height: 56px; border-radius: 28px; padding: 0 1.4rem; background: #0a0d14b0; border: 1px solid #ffffff60; font-size: 1.1rem; touch-action: none; }
+[data-screen='playing'][data-device='touch'] #touch-use:not([hidden]) { display: block; }
+[data-screen='playing'][data-device='touch'].no-camera #touch-blink { display: block; }
+#touch-use:active, #touch-blink:active { background: #ffffff38; }
+#touch-use { right: max(1.4rem, env(safe-area-inset-right)); bottom: calc(max(1.6rem, env(safe-area-inset-bottom)) + 72px); }
+#touch-blink { right: max(1.4rem, env(safe-area-inset-right)); bottom: max(1.6rem, env(safe-area-inset-bottom)); }
+[data-device='touch'] #prompt { bottom: calc(max(1.6rem, env(safe-area-inset-bottom)) + 150px); }
+@media (max-height: 560px) {
+  .modes { margin-top: 0.5rem; }
+  .modes + .actions { margin-top: 0.4rem; }
+  #warning { top: 12vh; }
+  [data-device='touch'] #prompt { bottom: 1.6rem; max-width: 46vw; }
+}

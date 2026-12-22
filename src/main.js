@@ -2,7 +2,11 @@ import '@fontsource/eb-garamond/latin-400.css';
 import './style.css';
 import { AudioEngine } from './audio/engine.js';
 import { FACE_LOST, PHOTO } from './config.js';
+import { Body } from './game/body.js';
 import { Director } from './game/director.js';
+import { Night } from './game/night.js';
+import { Weary } from './game/weary.js';
+import { Input } from './input.js';
 import { JUMPSCARE_SECONDS } from './scene/jumpscares.js';
 import { ModelLibrary } from './scene/models.js';
 import { View } from './scene/view.js';
@@ -24,10 +28,14 @@ let view;
 let tracker;
 let wakeLock;
 const portrait = new Portrait();
+const weary = new Weary();
+let body;
 
 const state = {
   screen: 'loading',
   mode: 'space',
+  /** 'out': get up and keep it out. 'still': lie there and don't blink. */
+  game: 'out',
   paused: false,
   space: false,
   seconds: 0,
@@ -36,6 +44,11 @@ const state = {
   darkUntil: 0,
   jumpscareLeft: 0,
   photoDue: false,
+  /** The lights cut out until this time, to hide it coming in or going. */
+  cutUntil: 0,
+  now: 0,
+  /** Use has to be let go of before it can get the player in or out of bed again. */
+  useWas: true,
   fade: 0,
 };
 
@@ -51,14 +64,23 @@ const ui = new UI({
   recalibrate: () => calibrate(),
   pause(on) {
     state.paused = on;
-    if (on) audio.suspend();
-    else if (!document.hidden) audio.resume();
+    input.release();
+    if (on) {
+      input.unlock();
+      audio.suspend();
+    } else {
+      if (!document.hidden) audio.resume();
+      if (walking()) input.lock();
+    }
   },
   settings({ threshold, volume }) {
     detector.options.threshold = threshold;
     audio.setVolume(volume);
   },
 });
+
+const walking = () => state.screen === 'playing' && state.game === 'out' && !state.paused;
+const input = new Input(ui.controls, { isWalking: walking, onUnlock: () => ui.toggleSettings(true), onMenu });
 
 tracker = new FaceTracker(ui.video);
 tracker.onEnded = () => {
@@ -78,18 +100,43 @@ const director = new Director({
   onCue(name, at) {
     audio.play(name, at ? world.anchor(at) : null);
   },
-  onJumpscare(type) {
-    world.startJumpscare(type);
-    audio.stopRoom();
-    state.jumpscareLeft = JUMPSCARE_SECONDS[type];
-    state.photoDue = state.mode === 'camera' && ui.settings.photo;
-    state.photoAt = state.jumpscareLeft - PHOTO.after;
-    // In case the player is out of the frame by the time they have reacted.
-    if (state.photoDue) takePhoto();
-    setScreen('jumpscare');
-    ui.notice('');
+  onJumpscare: jumpscare,
+});
+
+const night = new Night({
+  onCue(name, at) {
+    audio.play(name, at ? world.anchor(at) : null);
+  },
+  onTry(where) {
+    ui.warn(where);
+  },
+  onChange(which) {
+    state.cutUntil = state.now + 240;
+    audio.play('bulb', world.anchor('her'));
+    ui.warn(which);
+  },
+  onCaught({ how }) {
+    jumpscare(how === 'under' ? 'floor' : 'loom');
+    const { currentTime } = audio.ctx ?? { currentTime: 0 };
+    audio.play('sting');
+    audio.play('jaw');
+    audio.play('scream', null, { time: currentTime + 0.1 });
   },
 });
+
+function jumpscare(type) {
+  world.startJumpscare(type);
+  audio.stopRoom();
+  state.jumpscareLeft = JUMPSCARE_SECONDS[type];
+  state.photoDue = state.mode === 'camera' && ui.settings.photo;
+  state.photoAt = state.jumpscareLeft - PHOTO.after;
+  // In case the player is out of the frame by the time they have reacted.
+  if (state.photoDue) takePhoto();
+  setScreen('jumpscare');
+  ui.notice('');
+  ui.warn('');
+  ui.prompt(null);
+}
 
 function takePhoto() {
   if (tracker.hasFace && tracker.box) portrait.capture(tracker.video, tracker.box);
@@ -118,10 +165,13 @@ async function begin(mode) {
 
 async function calibrate() {
   director.stop();
+  night.stop();
   audio.stopRoom();
   world.reset();
   state.fade = 0;
   ui.notice('');
+  ui.warn('');
+  ui.prompt(null);
   ui.calibration({ progress: 0, hasFace: true });
   setScreen('calibrating');
   try {
@@ -140,7 +190,8 @@ function fail(error) {
 }
 
 function play() {
-  Object.assign(state, { seconds: 0, blinks: 0, fade: 0, lid: 1, darkUntil: performance.now() + 350 });
+  state.game = ui.settings.game;
+  Object.assign(state, { useWas: true, cutUntil: 0, seconds: 0, blinks: 0, fade: 0, lid: 1, darkUntil: performance.now() + 350 });
   detector.reset();
   portrait.clear();
   // During the calm at the start, so nothing waits for it.
@@ -152,7 +203,18 @@ function play() {
   setScreen('playing');
   stayAwake();
   audio.startRoom();
-  director.start(ui.settings.path);
+  weary.reset();
+  input.release();
+  if (state.game === 'still') {
+    director.start(ui.settings.path);
+    return;
+  }
+  director.stop();
+  body.reset();
+  night.start();
+  world.setNight(night, body);
+  input.lock();
+  ui.newNight(state.mode);
 }
 
 /** Stops a phone dimming mid-run, since a webcam player never touches the screen. */
@@ -167,25 +229,31 @@ async function stayAwake() {
 
 function toTitle() {
   wakeLock?.release();
+  input.unlock();
   director.stop();
+  night.stop();
   audio.stopRoom();
   world.reset();
   world.room.clock.set(0);
   state.fade = 0;
   tracker.stop();
   ui.notice('');
+  ui.warn('');
+  ui.prompt(null);
   setScreen('title');
 }
 
 function gameOver() {
   state.fade = 1;
+  input.unlock();
   setScreen('over');
-  ui.over({ seconds: state.seconds, blinks: state.blinks, path: director.path, clock: world.room.clock.canvas, photo: portrait.develop() });
+  const out = state.game === 'out';
+  ui.over({ seconds: state.seconds, blinks: state.blinks, epitaph: out ? night.epitaph : director.path.epitaph, shuts: out ? night.shuts : null, clock: world.room.clock.canvas, photo: portrait.develop() });
 }
 
 /** How shut the player's eyes are, 0..1, from whichever input is in use. */
 function readEyes(now) {
-  if (state.mode === 'space') return state.space ? 1 : 0;
+  if (state.mode === 'space') return state.space || state.nodding ? 1 : 0;
   // Calibration samples the camera itself.
   if (state.screen !== 'calibrating') tracker.sample(now);
   const missing = now - tracker.lastFaceAt;
@@ -193,7 +261,35 @@ function readEyes(now) {
   return FACE_LOST.mode === 'closed' && missing > FACE_LOST.graceMs ? 1 : 0;
 }
 
+/** Moves the player, works out what Use would do, and lets the night get on with it. */
+function walk(dt, held) {
+  if (body.update(dt, held, world.obstacles)) audio.play('footstep');
+  const target = body.target(night.open);
+  const pressed = held.use && !state.useWas;
+  state.useWas = held.use;
+  if (pressed && target === 'up') body.getUp();
+  else if (pressed && target === 'bed') body.getIn();
+  const shutting = held.use && night.open[target] > 0 ? target : null;
+  ui.prompt(target, input.device);
+  night.update(dt, { x: body.x, z: body.z, yaw: body.yaw, inBed: body.inBed, shutting, eyesShut: detector.closed });
+  const stage = Math.round(night.danger * 5);
+  if (night.running && stage !== audio.stage) audio.setStage(stage);
+}
+
+/** Swings the player's head round to whatever has caught them. */
+function turnToFace(dt) {
+  const [x, z] = night.target === 'under' ? [0, -1] : night.her;
+  const wanted = Math.atan2(body.x - x, body.z - z);
+  const turn = Math.atan2(Math.sin(wanted - body.yaw), Math.cos(wanted - body.yaw));
+  const t = 1 - Math.exp(-dt * 26);
+  body.yaw += turn * t;
+  body.pitch *= 1 - t;
+}
+
 function tick(now, dt) {
+  state.now = now;
+  const held = input.read(dt, ui.settings.look);
+  state.nodding = walking() && state.mode === 'space' && weary.update(dt, held.blink || state.space);
   const closure = readEyes(now);
   const playing = state.screen === 'playing' && !state.paused;
 
@@ -209,9 +305,15 @@ function tick(now, dt) {
         state.blinks += blinks;
         state.darkUntil = now + MIN_BLACKOUT;
         ui.blinks(state.blinks);
+        if (state.game === 'out' && state.blinks % 6 === 0) world.goWrong();
       }
-      for (let i = 0; i < blinks; i++) director.blink();
-      director.advance(advances - blinks);
+      if (state.game === 'out') {
+        walk(dt, held);
+        night.blink(advances);
+      } else {
+        for (let i = 0; i < blinks; i++) director.blink();
+        director.advance(advances - blinks);
+      }
       if (state.screen === 'playing') world.room.clock.set(state.seconds);
     }
   }
@@ -221,11 +323,12 @@ function tick(now, dt) {
   const shut = playing && ((detector.closed && seen) || now < state.darkUntil);
   audio.setDark(state.screen === 'playing' && playing && detector.closed && seen, world.rig.camera.position);
   state.lid = shut ? Math.min(1, state.lid + dt / LID_CLOSE) : Math.max(0, state.lid - dt / LID_OPEN);
-  ui.eyes({ closure, shut: state.screen === 'playing' ? detector.closed : closure >= ui.settings.threshold, mode: state.mode, tracker, director });
+  ui.eyes({ closure, shut: state.screen === 'playing' ? detector.closed : closure >= ui.settings.threshold, mode: state.mode, tracker, director, night: state.game === 'out' ? night : null });
 
   if (!state.paused) {
     const step = Math.min(dt, 0.05);
     if (state.screen === 'playing' || state.screen === 'jumpscare') director.update(dt);
+    if (state.screen === 'jumpscare' && state.game === 'out') turnToFace(dt);
     world.update(step);
     audio.listen(world.rig.camera);
     audio.update();
@@ -243,10 +346,27 @@ function tick(now, dt) {
 function render(now) {
   // On the title the player is already half asleep.
   const drowsy = state.screen === 'title' ? 0.1 + Math.sin(now * 0.0004) * 0.05 : 0;
-  view.render({ lid: Math.max(state.lid, drowsy), fade: state.fade, dread: director.path ? director.stage / 5 : 0, time: now / 1000 });
+  const heavy = walking() && state.mode === 'space' ? weary.droop ** 2 * 0.42 : 0;
+  // Two quick stutters, not a clean cut.
+  const cut = now < state.cutUntil && Math.sin(now * 0.05) > -0.6 ? 1 : 0;
+  const dread = night.running ? night.danger : director.path ? director.stage / 5 : 0;
+  view.render({ lid: Math.max(state.lid, drowsy, heavy), fade: Math.max(state.fade, cut), dread, time: now / 1000 });
+}
+
+/** Controller buttons outside the game: move between controls, change them, press them. */
+function onMenu(button) {
+  // A controller press may not count as a gesture, so this can need one real tap or key first.
+  audio.resume();
+  if (button === 'start' && ['title', 'playing', 'over'].includes(state.screen)) ui.toggleSettings();
+  else if (walking() || (state.screen === 'playing' && !state.paused)) return;
+  else if (button === 'b' && ui.settingsOpen) ui.toggleSettings(false);
+  else if (button === 'a') ui.press();
+  else if (button === 'up' || button === 'down') ui.moveFocus(button === 'up' ? -1 : 1);
+  else if (button === 'left' || button === 'right') ui.adjust(button === 'left' ? -1 : 1);
 }
 
 addEventListener('keydown', (event) => {
+  audio.resume();
   const typing = event.target.closest?.('input, select');
   if (event.code === 'Space' && state.screen !== 'title' && state.screen !== 'over' && !ui.settingsOpen) {
     event.preventDefault();
@@ -271,7 +391,7 @@ addEventListener('blur', () => (state.space = false));
 let finger = null;
 addEventListener('pointerdown', (event) => {
   if (event.pointerType === 'mouse' || finger !== null || event.target.closest('button, aside')) return;
-  if (state.screen !== 'playing' || ui.settingsOpen) return;
+  if (state.screen !== 'playing' || state.game === 'out' || ui.settingsOpen) return;
   finger = event.pointerId;
   state.space = true;
 });
@@ -310,6 +430,7 @@ async function boot() {
   };
   resize();
   addEventListener('resize', resize);
+  body = new Body(world.rig.home);
   await world.prepareFigures();
 
   // Compile every shader now, with all figures and lights present, so the first scare does not stutter.
@@ -331,7 +452,7 @@ async function boot() {
     tick(now, dt);
     render(now);
   };
-  if (import.meta.env.DEV) window.__game = { state, world, view, director, audio, tracker, detector, ui, tick, render };
+  if (import.meta.env.DEV) window.__game = { state, world, view, director, audio, tracker, detector, ui, night, body, input, weary, play, tick, render };
   requestAnimationFrame(loop);
 }
 

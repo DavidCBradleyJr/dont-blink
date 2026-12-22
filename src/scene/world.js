@@ -1,14 +1,18 @@
 import { Color, FogExp2, Group, MathUtils, Mesh, MeshBasicMaterial, PointLight, Quaternion, Scene, SphereGeometry, Vector3 } from 'three';
 import { LENS_PUSH, LIGHTS_OUT } from '../config.js';
-import { ANCHORS, Bedroom, CLOSET, ROOM } from './bedroom.js';
+import { ANCHORS, Bedroom } from './bedroom.js';
 import { CameraRig } from './cameraRig.js';
 import { buildFigure, buildHand } from './figure.js';
 import { JUMPSCARES } from './jumpscares.js';
+import { CLOSET, ROOM } from './layout.js';
 import { findNode } from './models.js';
 
-const CALM = { hall: 0, feet: 0, door: 0, closet: 0, eyes: 0, hands: 0, shudder: 0, rattle: 0, knob: false, plaster: false, figure: null, look: [0, 0] };
+const CALM = { hall: 0, feet: 0, door: 0, closet: 0, window: 0, eyes: 0, hands: 0, shudder: 0, rattle: 0, knob: false, plaster: false, figure: null, look: [0, 0] };
 const EASED = ['hall', 'feet', 'door', 'closet', 'eyes', 'hands'];
 const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 16));
+/** How much more there is to see by when the player has to find their way around. */
+const NIGHT_GLOW = 2.6;
+const damp = MathUtils.damp;
 const smooth = (t) => t * t * (3 - 2 * t);
 
 /** A light going out, `t` seconds after it starts to. */
@@ -45,7 +49,6 @@ export class World {
       this.eyes.add(eye);
     }
     this.eyeGlow = glow;
-    this.eyes.position.set(-ROOM.x + 0.05, 1.56, CLOSET.near - 0.36);
     this.scene.add(this.eyes);
 
     this.hands = new Group();
@@ -93,6 +96,10 @@ export class World {
     this.dread = 0;
     this.dying = new Set();
     this.jumpscare = null;
+    this.night = null;
+    this.rig.body = null;
+    this.room.glow = 1;
+    this.eyes.position.set(-ROOM.x + 0.05, 1.56, CLOSET.near - 0.36);
     this.rig.reset();
     this.#show(null);
     this.room.dropPlaster(false);
@@ -120,6 +127,76 @@ export class World {
     this.#show(target.figure);
   }
 
+  /** Hands the room to the get-up game. From here on it follows `night` and `body`, not setStage. */
+  setNight(night, body) {
+    this.night = night;
+    this.rig.body = body;
+    this.wrongs = [];
+    this.room.glow = NIGHT_GLOW;
+    // Close to the gap, where someone standing in front of it can meet them.
+    this.eyes.position.set(-ROOM.x + 0.04, 1.6, CLOSET.near - 0.17);
+  }
+
+  /** One more small thing is different. Only things nobody can walk into. */
+  goWrong() {
+    const left = ['coat', 'portrait', 'clock'].filter((name) => !this.wrongs.includes(name));
+    if (!left.length) return;
+    this.wrongs.push(left[Math.floor(Math.random() * left.length)]);
+    this.room.setWrongs(this.wrongs);
+  }
+
+  /** What the player's body can bump into. */
+  get obstacles() {
+    const { chair, nightstand } = this.room;
+    return { door: this.values.door, closet: this.values.closet, chair: [chair.position.x, chair.position.z], nightstand: [nightstand.position.x, nightstand.position.z] };
+  }
+
+  /** Turns the rules' idea of the night into the same values the scare paths use. */
+  #followNight(dt) {
+    const { night, values } = this;
+    const { phase, target, open, phaseTime } = night;
+    if (phase === 'caught') return;
+    const ease = (key, to, speed = 9) => (values[key] = damp(values[key], to, speed, dt));
+    const trying = phase === 'trying' ? target : null;
+    ease('door', open.door * 0.36);
+    ease('closet', open.closet * 0.5);
+    ease('window', open.window, 7);
+    ease('hall', trying === 'door' || open.door > 0 ? 0.6 + open.door * 0.4 : 0, 2.5);
+    ease('feet', trying === 'door' ? 1 : 0, 3);
+    ease('eyes', trying === 'closet' ? MathUtils.smoothstep(open.closet, 0.3, 0.6) : 0, 6);
+    ease('hands', phase === 'under' ? MathUtils.smoothstep(phaseTime, 1.5, 4.5) : 0, 4);
+    values.knob = trying === 'door' && open.door < 0.25;
+    values.rattle = trying === 'closet' && open.closet < 0.4 ? 1 : 0;
+    values.shudder = phase === 'under' ? 1 : 0;
+
+    const stage = phase === 'inside' ? 3 : night.danger > 0.3 ? 2 : 1;
+    if (stage !== this.stage) {
+      this.stage = stage;
+      this.stageTime = 0;
+    }
+    this.#show(this.#whereabouts(trying, open));
+  }
+
+  /** Where it can be seen from, if anywhere. */
+  #whereabouts(trying, open) {
+    const { night } = this;
+    if (night.phase === 'inside') {
+      const [x, z] = night.her;
+      const { eye } = this.rig;
+      const near = 1 - MathUtils.smoothstep(Math.hypot(x - eye.x, z - eye.z), 1, 2.4);
+      return { pose: 'stand', feet: [x, 0, z], lit: 0.1 + near * 0.5 };
+    }
+    if (trying === 'door' && open.door > 0.35) {
+      const back = 1 - MathUtils.smoothstep(open.door, 0.4, 0.75);
+      return { pose: 'peek', face: [0.6 + back * 0.3, 1.64, -4.14 - back * 0.75], yaw: 0, lit: 0.05 };
+    }
+    if (trying === 'window' && open.window > 0.12) {
+      const back = 1 - MathUtils.smoothstep(open.window, 0.2, 0.8);
+      return { pose: 'stand', face: [ROOM.x + 0.24 + back * 0.4, 1.32 - back * 0.25, -2.75], yaw: -Math.PI / 2, lit: 0.12 };
+    }
+    return null;
+  }
+
   startJumpscare(type) {
     this.jumpscare = { run: JUMPSCARES[type], t: 0 };
     this.#show({ pose: 'lunge', face: [0, 1, -3] });
@@ -132,7 +209,7 @@ export class World {
     const { face, jaw } = this.active.userData;
     this.setJaw(jaw);
     const at = new Vector3(...(spec.face ?? spec.feet));
-    const eye = this.rig.home;
+    const { eye } = this.rig;
     const yaw = spec.yaw ?? Math.atan2(eye.x - at.x, eye.z - at.z);
     this.active.rotation.set(spec.pitch ?? 0, yaw, spec.roll ?? 0, 'YXZ');
     this.active.position.copy(at);
@@ -159,7 +236,9 @@ export class World {
       this.values[key] = MathUtils.lerp(tween.from, tween.to, smooth(tween.t));
       if (tween.t === 1) delete this.tweens[key];
     }
-    this.dread = MathUtils.damp(this.dread, this.jumpscare ? 1 : this.stage / 5, this.jumpscare ? 12 : 1.6, dt);
+    if (this.night) this.#followNight(dt);
+    const dread = this.night ? this.night.danger : this.stage / 5;
+    this.dread = MathUtils.damp(this.dread, this.jumpscare ? 1 : dread, this.jumpscare ? 12 : 1.6, dt);
     const beat = (this.time * (1 + this.dread * 0.9)) % 1;
     const pulse = Math.exp(-beat * 9) + Math.exp(-(((beat - 0.28) * 14) ** 2)) * 0.6;
     this.#killLights();
@@ -198,6 +277,7 @@ export class World {
     const { room, values, time } = this;
     const t = this.stageTime;
     room.setDoor(values.door);
+    room.setWindow(values.window < 0.002 ? 0 : values.window);
     // A failing bulb: a constant shiver, and every few seconds it nearly dies.
     const dip = Math.max(0, Math.sin(time * 0.9) * Math.sin(time * 2.3) - 0.72) * 3;
     room.setHall(values.hall * (0.95 + Math.sin(time * 13) * Math.sin(time * 5.3) * 0.05) * (1 - Math.min(0.75, dip)), values.feet);
@@ -211,14 +291,15 @@ export class World {
     room.setCloset(values.closet, values.rattle ? Math.sin(time * 47) * burst : 0);
     const shake = values.shudder * Math.exp(-(t % 3.4) * 2.6);
     room.bed.position.set(Math.sin(time * 41) * 0.008 * shake, Math.abs(Math.sin(time * 33)) * 0.018 * shake, 0);
-    if (shake > 0.3) this.rig.shake = Math.max(this.rig.shake, shake * 0.22);
+    // Felt through the mattress, so only while lying on it.
+    if (shake > 0.3 && (this.rig.body?.inBed ?? true)) this.rig.shake = Math.max(this.rig.shake, shake * 0.22);
 
     // Now and then the eyes in the closet blink too.
     const blink = time % 4.3 < 0.13 ? 0.05 : 1;
     this.eyes.visible = values.eyes > 0.01;
     this.eyeGlow.opacity = values.eyes;
     this.eyes.scale.set(1, blink, 1);
-    this.eyes.lookAt(this.rig.home);
+    this.eyes.lookAt(this.rig.eye.x, this.rig.eye.y, this.rig.eye.z);
 
     this.hands.visible = values.hands > 0.01;
     this.hands.position.set(0, 0.665 - (1 - values.hands) * 0.3, -1.8);
@@ -249,9 +330,9 @@ export class World {
       head.quaternion.copy(headRest).multiply(new Quaternion().setFromAxisAngle(tilt, Math.sin(time * 0.37) * 0.05 + twitch));
     }
     // Once it is close, its mouth starts to come open, too slowly to be sure of.
-    if (this.stage === 4) this.setJaw(jaw + MathUtils.smoothstep(this.stageTime, 1, 9) * 0.45);
+    if (this.stage === 4 || this.night?.phase === 'inside') this.setJaw(jaw + MathUtils.smoothstep(this.stageTime, 1, 9) * 0.45);
     const facePosition = face.clone().applyQuaternion(active.quaternion).add(active.position);
-    this.faceLight.position.copy(facePosition).lerp(this.rig.home, 0.28).add(new Vector3(0.42, -0.34, 0));
+    this.faceLight.position.copy(facePosition).lerp(this.rig.eye, 0.28).add(new Vector3(0.42, -0.34, 0));
     // Down at the foot of the bed that would put it inside the duvet.
     this.faceLight.position.y = Math.max(this.faceLight.position.y, 0.92);
     this.lightFace(facePosition, 0.75 * this.lit);
@@ -272,6 +353,7 @@ export class World {
   }
 
   anchor(name) {
+    if (name === 'her' && this.night) return new Vector3(this.night.her[0], 1.6, this.night.her[1]);
     return ANCHORS[name] ?? null;
   }
 }

@@ -5,7 +5,7 @@ const easeOut = (t) => 1 - (1 - clamp01(t)) ** 3;
 const smooth = (t) => clamp01(t) ** 2 * (3 - 2 * clamp01(t));
 
 /** Seconds from the start of the jumpscare to the cut to black. */
-export const JUMPSCARE_SECONDS = { loom: 1.55, drag: 1.9, drop: 1.95 };
+export const JUMPSCARE_SECONDS = { loom: 1.55, drag: 1.9, drop: 1.95, floor: 1.9 };
 
 const point = new Vector3();
 const offset = new Vector3();
@@ -59,6 +59,16 @@ export const JUMPSCARES = {
     if (t < 0.45) world.rig.shake = Math.max(world.rig.shake, 1.2);
     else world.rig.shake = Math.max(world.rig.shake, 0.55);
     faceToCamera(world, jitter(t, 0.007), 0.03 + jitter(t + 2, 0.005), MathUtils.lerp(1.0, 0.36, hit), -0.2 + jitter(t + 5, 0.03), 1.5 + hit * 1.6);
+  },
+
+  /** Has the player by the ankle: they hit the floor, and it comes up over them. */
+  floor(world, t) {
+    const down = clamp01(t / 0.34) ** 2;
+    const hit = easeOut((t - 0.36) / 0.16);
+    world.rig.override = { offset: new Vector3(0, -1.22 * down, 0.1 * down), yaw: 0, pitch: 0.32 * down, roll: 0.55 * down };
+    world.setJaw(unhinge(t - 0.3));
+    if (t > 0.3 && t < 0.9) world.rig.shake = Math.max(world.rig.shake, 1.25);
+    faceToCamera(world, jitter(t, 0.006), 0.03 + jitter(t + 3, 0.005), MathUtils.lerp(1.3, 0.36, hit), -0.3 + jitter(t + 7, 0.03), hit * 3);
   },
 
   /** The player looks up a moment too late. It lies flat along the ceiling, then its head swings down. */

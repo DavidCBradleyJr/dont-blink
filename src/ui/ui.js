@@ -4,7 +4,7 @@ import { PATHS } from '../game/paths.js';
 const $ = (id) => document.getElementById(id);
 const STORE = 'dont-blink';
 
-const DEFAULTS = { path: 'random', threshold: 0.5, volume: 0.8, clip: false, photo: true };
+const DEFAULTS = { game: 'out', look: 1, captions: false, best: 0, path: 'random', threshold: 0.5, volume: 0.8, clip: false, photo: true };
 
 function loadSettings() {
   try {
@@ -16,6 +16,29 @@ function loadSettings() {
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const HOLD = isTouch ? 'hold the screen' : 'hold Space';
+
+const LEDES = {
+  out: 'It’s 3:00 AM. Something wants to get in. Get up and keep it out for as long as you can.',
+  still: 'It’s 3:00 AM. Every time your eyes close, it gets closer.',
+};
+
+/** Said the first time each thing happens in a run, or every time with the setting on. */
+const WARNINGS = {
+  door: 'Something is at the door. Shut it out.',
+  window: 'Something is at the window. Shut it out.',
+  closet: 'The closet is opening. Shut it.',
+  under: 'It’s under the bed. Get off the floor.',
+  in: 'It’s inside. Stare at it. Don’t blink.',
+  out: 'It’s gone. It will be back.',
+};
+const PROMPTS = { up: 'Get up', bed: 'Get in bed', door: 'Hold the door shut', window: 'Pull the window down', closet: 'Hold the closet shut' };
+const HOLDS = ['door', 'window', 'closet'];
+const CONTROLS = {
+  keys: 'WASD to walk, mouse or arrows to turn, E to use.',
+  pad: 'Left stick to walk, right stick to turn, A to use.',
+  touch: 'Left thumb to walk, right thumb to turn.',
+};
+const BLINKS = { keys: 'Space to blink before your eyes do it for you.', pad: 'B to blink before your eyes do it for you.', touch: 'Blink before your eyes do it for you.' };
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -31,9 +54,10 @@ export class UI {
     this.on = on;
     this.settings = loadSettings();
     this.video = $('webcam');
-    if (isTouch) {
-      $('start-space').textContent = 'Play by touch';
-      $('space-help').textContent = 'By touch, hold the screen to close your eyes.';
+    this.controls = { canvas: $('view'), stick: $('stick'), use: $('touch-use'), blink: $('touch-blink') };
+    this.warned = new Set();
+    for (const radio of document.getElementsByName('game')) {
+      radio.addEventListener('change', () => this.set('game', radio.value));
     }
 
     $('start-camera').addEventListener('click', () => on.start('camera'));
@@ -51,6 +75,8 @@ export class UI {
     this.#bind('path', 'path', 'value');
     this.#bind('threshold', 'threshold', 'valueAsNumber');
     this.#bind('volume', 'volume', 'valueAsNumber');
+    this.#bind('look', 'look', 'valueAsNumber');
+    this.#bind('captions-toggle', 'captions', 'checked');
     this.#bind('clip-toggle', 'clip', 'checked');
     this.#bind('photo-toggle', 'photo', 'checked');
     this.#applySettings();
@@ -80,7 +106,12 @@ export class UI {
   }
 
   #applySettings() {
-    const { clip, threshold } = this.settings;
+    const { clip, threshold, game } = this.settings;
+    const out = game === 'out';
+    for (const radio of document.getElementsByName('game')) radio.checked = radio.value === game;
+    $('title-lede').textContent = LEDES[game] ?? LEDES.out;
+    $('start-space').textContent = out ? 'Play without a camera' : isTouch ? 'Play by touch' : 'Test with Spacebar';
+    $('space-help').textContent = out ? `${CONTROLS[isTouch ? 'touch' : 'keys']}${isTouch ? '' : ' A controller works too.'}` : isTouch ? 'By touch, hold the screen to close your eyes.' : 'In Spacebar mode, hold Space to close your eyes.';
     document.body.classList.toggle('clip', clip);
     $('clip-toggle').checked = clip;
     $('threshold-value').textContent = threshold.toFixed(2);
@@ -139,8 +170,85 @@ export class UI {
     $('notice').classList.toggle('on', Boolean(message));
   }
 
-  /** @param {HTMLCanvasElement|null} [photo] */
-  over({ seconds, blinks, path, clock, photo = null }) {
+  /** Says how to play, for whichever controls are in the player's hands. @param {'camera'|'space'} mode */
+  newNight(mode) {
+    this.warned.clear();
+    document.body.classList.toggle('no-camera', mode !== 'camera');
+    this.blinkHint = mode !== 'camera';
+  }
+
+  /** @param {keyof typeof WARNINGS|''} what */
+  warn(what) {
+    clearTimeout(this.warnTimer);
+    const say = what && (this.settings.captions || !this.warned.has(what));
+    this.warned.add(what);
+    $('warning').classList.toggle('on', Boolean(say));
+    if (!say) return;
+    $('warning').textContent = WARNINGS[what];
+    this.warnTimer = setTimeout(() => $('warning').classList.remove('on'), 4200);
+  }
+
+  /** What the Use button would do now. @param {string|null} target @param {'keys'|'pad'|'touch'} [device] */
+  prompt(target, device = 'keys') {
+    const key = `${target}|${device}`;
+    if (key === this.prompted) return;
+    this.prompted = key;
+    document.body.dataset.device = device;
+    const action = PROMPTS[target] ?? '';
+    const touch = device === 'touch';
+    $('touch-use').hidden = !(touch && action);
+    $('touch-use').textContent = action;
+    const prompt = $('prompt');
+    prompt.classList.toggle('on', Boolean(action) && (!touch || target === 'up'));
+    if (!action) return;
+    prompt.replaceChildren();
+    if (!touch) {
+      const kbd = document.createElement('kbd');
+      kbd.textContent = device === 'pad' ? 'A' : 'E';
+      prompt.append(kbd, ` ${action}`);
+    }
+    if (target !== 'up') return;
+    // Only in bed, where there is time to read.
+    const how = document.createElement('small');
+    how.textContent = `${CONTROLS[device]}${this.blinkHint ? ` ${BLINKS[device]}` : ''}`;
+    prompt.append(how);
+  }
+
+  /** Everything a controller can land on, on whichever screen is up. */
+  #stops() {
+    const root = this.settingsOpen ? $('settings') : document.querySelector(document.body.dataset.screen === 'over' ? '#over' : '#title');
+    // One stop for the pair of game choices, like the Tab key.
+    return [...root.querySelectorAll('button, select, input')].filter((el) => !el.disabled && (el.type !== 'radio' || el.checked));
+  }
+
+  moveFocus(step) {
+    const stops = this.#stops();
+    const at = stops.indexOf(document.activeElement);
+    stops[at < 0 ? 0 : (at + step + stops.length) % stops.length]?.focus({ focusVisible: true });
+  }
+
+  press() {
+    const stops = this.#stops();
+    const on = stops.includes(document.activeElement) ? document.activeElement : stops.find((el) => el.matches('.primary'));
+    if (on?.matches('button, [type=checkbox]')) on.click();
+  }
+
+  /** Left or right on a slider, a list or the game choice. */
+  adjust(step) {
+    const on = document.activeElement;
+    if (on?.type === 'radio') {
+      this.set('game', this.settings.game === 'out' ? 'still' : 'out');
+      document.querySelector('input[name=game]:checked').focus({ focusVisible: true });
+      return;
+    }
+    if (on?.type === 'range') on.value = on.valueAsNumber + step * (on.max - on.min) * 0.05;
+    else if (on?.tagName === 'SELECT') on.selectedIndex = Math.min(on.length - 1, Math.max(0, on.selectedIndex + step));
+    else return;
+    on.dispatchEvent(new Event('input'));
+  }
+
+  /** @param {HTMLCanvasElement|null} [photo] @param {number|null} shuts how many things were shut, or null if lying still */
+  over({ seconds, blinks, epitaph, shuts, clock, photo = null }) {
     const picture = $('over-photo');
     picture.hidden = !photo;
     if (photo) {
@@ -149,13 +257,19 @@ export class UI {
     }
     const target = $('over-clock').getContext('2d');
     target.drawImage(clock, 0, 0);
-    $('over-name').textContent = path.epitaph;
+    $('over-name').textContent = epitaph;
     $('over-stats').textContent = `You lasted ${duration(seconds)} and blinked ${blinks === 1 ? 'once' : `${blinks} times`}.`;
+    if (shuts !== null) {
+      const { best } = this.settings;
+      const record = seconds > best && best > 0 ? 'That’s your longest night.' : best > seconds ? `Your longest is ${duration(best)}.` : '';
+      $('over-stats').textContent = `You kept it out for ${duration(seconds)} and ${shuts ? `shut ${plural(shuts, 'thing')} in its face` : 'never shut a thing'}. ${record}`;
+      if (seconds > best) this.set('best', seconds);
+    }
     $('retry').focus({ preventScroll: true });
   }
 
   /** Live eye state for the Clip Mode bar and the settings meter. */
-  eyes({ closure, shut, mode, tracker, director }) {
+  eyes({ closure, shut, mode, tracker, director, night }) {
     $('clip').classList.toggle('shut', shut);
     $('clip').classList.toggle('no-camera', mode !== 'camera');
     $('openness-fill').style.transform = `scaleX(${1 - closure})`;
@@ -172,7 +286,7 @@ export class UI {
         ? 'The bar should pass the red mark only when your eyes are shut. Lower the threshold if blinks are missed.'
         : `Starts working once the camera is on. Without it, ${HOLD} to close your eyes.`;
     const camera = mode === 'camera' ? `Raw score ${tracker.raw.toFixed(2)}, open-eye baseline ${tracker.baseline.toFixed(2)}` : `Input: ${isTouch ? 'Touch' : 'Spacebar'}`;
-    const stage = director.path ? `\n${director.path.name}, stage ${director.stage} of ${GAME.lastStage}` : '';
+    const stage = night?.running ? `\nKeep it out: ${night.phase}${night.target ? `, ${night.target}` : ''}` : director.path ? `\n${director.path.name}, stage ${director.stage} of ${GAME.lastStage}` : '';
     $('debug').textContent = camera + stage;
   }
 }

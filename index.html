@@ -15,7 +15,12 @@
     <main>
       <section class="panel" id="title" aria-labelledby="title-name">
         <h1 id="title-name">Don’t Blink</h1>
-        <p class="lede">It’s 3:00 AM. Every time your eyes close, it gets closer.</p>
+        <p class="lede" id="title-lede"></p>
+        <fieldset class="modes">
+          <legend class="unseen">Game</legend>
+          <label><input type="radio" name="game" value="out" /> <span>Keep it out</span></label>
+          <label><input type="radio" name="game" value="still" /> <span>Lie still</span></label>
+        </fieldset>
         <div class="actions">
           <button class="primary" id="start-camera">Allow camera to begin</button>
           <button class="quiet" id="start-space">Test with Spacebar</button>
@@ -45,6 +50,11 @@
 
     <p id="blinks" aria-hidden="true"></p>
     <p id="notice" role="status"></p>
+    <p id="warning" role="status"></p>
+    <p id="prompt" aria-hidden="true"></p>
+    <div id="stick" aria-hidden="true"><i></i></div>
+    <button id="touch-use" hidden></button>
+    <button id="touch-blink">Blink</button>
 
     <figure id="clip" aria-label="Clip Mode">
       <div class="frame">
@@ -63,8 +73,14 @@
         <button class="quiet" id="settings-close">Close</button>
       </header>
 
-      <label for="path">Scare path</label>
+      <label for="path">Scare path <span class="aside">Lie still only</span></label>
       <select id="path"></select>
+
+      <label for="look">Turning speed</label>
+      <input type="range" id="look" min="0.4" max="2.5" step="0.05" />
+
+      <label class="check"><input type="checkbox" id="captions-toggle" /> Say where it is</label>
+      <p class="hint">A line of text each time it tries to get in, for playing without sound.</p>
 
       <label for="threshold">Blink threshold <output id="threshold-value"></output></label>
       <div class="meter" aria-hidden="true"><span id="meter-fill"></span><i id="meter-mark"></i></div>

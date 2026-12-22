@@ -1,6 +1,9 @@
 # Don't Blink
 
-A first-person horror micro-game for the browser. You are in bed at 3:00 AM. Your webcam watches your eyelids, and every time they close, something gets closer.
+A first-person horror game for the browser. It is 3:00 AM, and your webcam watches your eyelids. There are two ways to play, picked on the title screen:
+
+- **Keep it out:** get out of bed and shut the door, the window and the closet before something gets in. Each blink helps it.
+- **Lie still:** stay in bed. Every time your eyes close, it gets closer.
 
 ## Run it
 
@@ -9,15 +12,32 @@ Needs Node 20.19 or newer.
 ```sh
 npm install
 npm run dev      # http://localhost:5173
-npm test         # blink rules and scare paths
+npm test         # the rules of both games
 npm run build    # static site in dist/
 ```
 
-The camera only works on `localhost` or `https`. Without one, choose **Test with Spacebar** and hold Space to close your eyes. On a phone, that option is **Play by touch**: hold the screen instead.
+The camera only works on `localhost` or `https`. Without one, choose **Play without a camera**. In Lie still, that option is **Test with Spacebar** (hold Space to close your eyes), or **Play by touch** on a phone (hold the screen).
 
 Every merge to `main` runs the tests and deploys to https://davidcbradleyjr.github.io/dont-blink/.
 
-## Rules
+## Keep it out
+
+| | Keyboard and mouse | Controller | Touch |
+| --- | --- | --- | --- |
+| Walk | `W` `A` `S` `D`, or up and down arrows | Left stick | Left thumb |
+| Turn | Mouse, or left and right arrows | Right stick | Right thumb |
+| Use | Hold `E` or the left button | Hold A or RT | The button that appears |
+| Blink (no camera) | `Space` | B or LT | Blink button |
+
+- It tries one way in at a time. Stand close and hold Use to shut it. Each blink lets it push 10% further.
+- When it is under the bed, get off the floor and stay in bed until it goes.
+- If it gets in, it only moves while you aren't looking. Stare without blinking and it leaves: 4 seconds the first time, longer after that.
+- Without a camera your eyes get heavy and shut by themselves every 7 to 10 seconds. Blink first to choose the moment.
+- It gets faster all night, and it never ends. The game over screen keeps your longest time.
+
+The rules are in `src/game/night.js`, and their numbers are `NIGHT`, `BODY` and `WEARY` in `src/config.js`.
+
+## Lie still
 
 - Eyes shut for 120 ms is one blink, and the threat usually moves one stage. Now and then a blink changes nothing, and once a run it may back off, then return at least as close as it was.
 - Still shut at 600 ms, it moves again, and then every 500 ms until you look.
@@ -29,7 +49,7 @@ Each run picks one of four paths at random, never the same one twice in a row. P
 | Key | |
 | --- | --- |
 | `C` | Clip Mode: your face and an eye bar in the corner |
-| `Esc` | Settings, which also pauses |
+| `Esc` | Settings, which also pauses. Start on a controller |
 
 ## Make it yours
 

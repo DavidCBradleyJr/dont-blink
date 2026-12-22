@@ -6,22 +6,15 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROOM_LIGHT } from '../config.js';
 import { AlarmClock } from './clock.js';
+import { BED, CLOSET, DOOR, ROOM, SWING, WINDOW } from './layout.js';
 import { findNode, hingeDirection } from './models.js';
 import { fbm, seeded } from './noise.js';
 import { floorboards, hallway, nightSky, wallpaper, weave } from './textures.js';
 
-/**
- * Room layout in metres. The player's head is near the origin and looks along -Z.
- * Left wall is -X, right wall is +X.
- */
-export const ROOM = { x: 2.1, back: 1.0, front: -4.2, height: 2.6 };
-export const DOOR = { left: 0.42, right: 1.34, height: 2.08 };
-export const CLOSET = { near: -2.05, far: -3.35, height: 2.12, depth: 0.7 };
-const WINDOW = { near: -2.1, far: -3.4, bottom: 0.95, top: 2.25 };
-const BED = { halfWidth: 0.76, head: 0.62, foot: -1.72, top: 0.58 };
 export const ANCHORS = {
   door: new Vector3(0.9, 1.0, ROOM.front),
   closet: new Vector3(-ROOM.x, 1.2, -2.7),
+  window: new Vector3(ROOM.x, 1.4, (WINDOW.near + WINDOW.far) / 2),
   under: new Vector3(0, 0.1, -1.0),
   foot: new Vector3(0, 0.6, BED.foot),
   ceiling: new Vector3(0, ROOM.height, -1.0),
@@ -30,6 +23,7 @@ export const ANCHORS = {
   room: new Vector3(0.3, 0, -2.6),
 };
 
+const SLATS = 19;
 const MOON_DIRECTION = new Vector3(-0.74, -0.52, 0.36).normalize();
 
 // Both sides cast shadows. With only the far side casting, the hallway lamp leaks through every seam in the wall.
@@ -183,23 +177,44 @@ export class Bedroom {
     box(this.root, this.trim, [x - 0.03, x + 0.02], [top, top + casing], [far, near]);
     box(this.root, this.trim, [x - 0.09, x + 0.04], [bottom - 0.035, bottom], [far - casing, near + casing]);
     const middle = (near + far) / 2;
-    box(this.root, this.trim, [x + 0.05, x + 0.09], [bottom, top], [middle - 0.02, middle + 0.02]);
+    // The top half is fixed. The bottom half is a sash that slides up behind it.
+    box(this.root, this.trim, [x + 0.05, x + 0.09], [1.6, top], [middle - 0.02, middle + 0.02]);
     box(this.root, this.trim, [x + 0.05, x + 0.09], [1.58, 1.62], [far, near]);
+    this.sash = new Group();
+    this.root.add(this.sash);
+    box(this.sash, this.trim, [x + 0.02, x + 0.05], [bottom, 1.6], [middle - 0.02, middle + 0.02]);
+    box(this.sash, this.trim, [x + 0.015, x + 0.05], [bottom, bottom + 0.05], [far, near]);
+    box(this.sash, this.trim, [x + 0.02, x + 0.05], [1.57, 1.61], [far, near]);
 
-    const count = 19;
-    const slats = new InstancedMesh(new BoxGeometry(0.052, 0.003, near - far - 0.03), std(0x8f959e, 0.6), count);
+    const slats = new InstancedMesh(new BoxGeometry(0.052, 0.003, near - far - 0.03), std(0x8f959e, 0.6), SLATS);
     slats.castShadow = true;
     slats.receiveShadow = true;
-    const dummy = new Object3D();
-    for (let i = 0; i < count; i++) {
-      dummy.position.set(x - 0.012, bottom + 0.04 + (i / (count - 1)) * (top - bottom - 0.08), middle);
-      // Slat 7 hangs crooked, as if someone had looked through it.
-      dummy.rotation.set(i === 7 ? 0.035 : 0, 0, 0.42 + (i === 7 ? 0.35 : 0));
-      dummy.updateMatrix();
-      slats.setMatrixAt(i, dummy.matrix);
-    }
+    slats.frustumCulled = false;
+    this.slats = slats;
+    this.setWindow(0);
     this.root.add(slats);
     for (const z of [near - 0.25, far + 0.25]) box(this.root, this.trim, [x - 0.015, x - 0.012], [bottom, top], [z - 0.002, z + 0.002]);
+  }
+
+  /** @param {number} open 0 shut .. 1 pushed right up, with the blinds shoved up ahead of it */
+  setWindow(open) {
+    if (open === this.windowOpen) return;
+    this.windowOpen = open;
+    const { near, far, bottom, top } = WINDOW;
+    this.sash.position.y = open * 0.58;
+    const low = bottom + 0.04 + open * 0.72;
+    const dummy = new Object3D();
+    for (let i = 0; i < SLATS; i++) {
+      // Lifted from below, the bottom slats stack up and the top ones have not moved yet.
+      const hung = bottom + 0.04 + (i / (SLATS - 1)) * (top - bottom - 0.08);
+      dummy.position.set(ROOM.x - 0.012, Math.max(hung, low + i * 0.006), (near + far) / 2);
+      // Slat 7 hangs crooked, as if someone had looked through it.
+      const crooked = i === 7 ? 1 - open : 0;
+      dummy.rotation.set(crooked * 0.035, 0, 0.42 + crooked * 0.35);
+      dummy.updateMatrix();
+      this.slats.setMatrixAt(i, dummy.matrix);
+    }
+    this.slats.instanceMatrix.needsUpdate = true;
   }
 
   #closet() {
@@ -654,15 +669,15 @@ export class Bedroom {
 
   /** @param {number} open 0 shut, 1 wide */
   setDoor(open) {
-    this.doorHinge.rotation.y = open * 1.75;
+    this.doorHinge.rotation.y = open * SWING.door;
     this.doorOpen = open;
   }
 
   setCloset(open, shake = 0) {
-    this.closetHinge.rotation.y = open * 1.5 + shake * 0.03;
+    this.closetHinge.rotation.y = open * SWING.closet + shake * 0.03;
     if (this.wardrobeDoor) {
       const { node, rest, direction } = this.wardrobeDoor;
-      node.rotation.y = rest + direction * (open * 1.5 + shake * 0.03);
+      node.rotation.y = rest + direction * (open * SWING.closet + shake * 0.03);
     }
     if (this.wardrobe) this.wardrobe.rotation.z = Math.min(open, 0.3) * 0.12 + shake * 0.02;
   }
@@ -686,10 +701,10 @@ export class Bedroom {
   setDread(dread, pulse) {
     const level = ([calm, worst]) => MathUtils.lerp(calm, worst, dread);
     const { moon, nightlight } = this.power;
-    this.ambient.intensity = level(ROOM_LIGHT.ambient) * (0.6 + moon * 0.4);
+    this.ambient.intensity = level(ROOM_LIGHT.ambient) * (this.glow ?? 1) * (0.6 + moon * 0.4);
     this.moon.intensity = level(ROOM_LIGHT.moon) * moon;
     this.bounce.intensity = level(ROOM_LIGHT.bounce) * moon;
-    this.beams.uniforms.uStrength.value = level(ROOM_LIGHT.beams) * moon;
+    this.beams.uniforms.uStrength.value = level(ROOM_LIGHT.beams) * moon * (1 - this.windowOpen * 0.75);
     this.dust.uniforms.uLight.value = moon;
     this.sky.color.setRGB(0.95, 1, 1.15).multiplyScalar(0.05 + moon * 0.95);
     this.nightlight.intensity = level(ROOM_LIGHT.nightlight) * nightlight;
