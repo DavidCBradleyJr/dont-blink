@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- The page may only talk to its own origin: webcam frames, and MediaPipe's usage metrics, stay here. -->
+    <meta http-equiv="Content-Security-Policy" content="connect-src 'self' ws: data: blob:" />
+    <meta name="theme-color" content="#020306" />
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <title>Don’t Blink</title>
+  </head>
+  <body data-screen="loading">
+    <canvas id="view" aria-hidden="true"></canvas>
+
+    <main>
+      <section class="panel" id="title" aria-labelledby="title-name">
+        <h1 id="title-name">Don’t Blink</h1>
+        <p class="lede">It’s 3:00 AM. Every time your eyes close, it gets closer.</p>
+        <div class="actions">
+          <button class="primary" id="start-camera">Allow camera to begin</button>
+          <button class="quiet" id="start-space">Test with Spacebar</button>
+        </div>
+        <p class="hint" id="space-help">In Spacebar mode, hold Space to close your eyes.</p>
+        <p class="error" id="title-error" role="alert"></p>
+        <p class="fine">Your video stays on this device. Contains loud sounds and a jumpscare. Headphones help.</p>
+      </section>
+
+      <section class="panel" id="calibrate" aria-live="polite">
+        <p class="big" id="calibrate-text">Look at the screen. Keep your eyes open.</p>
+        <div class="line"><span id="calibrate-line"></span></div>
+      </section>
+
+      <section class="panel" id="over" aria-labelledby="over-name">
+        <canvas id="over-clock" width="768" height="288" aria-hidden="true"></canvas>
+        <h2 id="over-name"></h2>
+        <p class="lede" id="over-stats"></p>
+        <div class="actions">
+          <button class="primary" id="retry">Try Again</button>
+          <button class="quiet" id="to-title">Back to title</button>
+        </div>
+      </section>
+    </main>
+
+    <p id="blinks" aria-hidden="true"></p>
+    <p id="notice" role="status"></p>
+
+    <figure id="clip" aria-label="Clip Mode">
+      <div class="frame">
+        <video id="webcam" playsinline muted></video>
+        <svg id="eye" viewBox="0 0 120 90" aria-hidden="true">
+          <path id="eye-lids" /><circle id="eye-iris" cx="60" cy="45" r="13" />
+        </svg>
+      </div>
+      <div class="openness"><span id="openness-fill"></span><i id="openness-mark"></i></div>
+    </figure>
+
+    <button id="settings-open" aria-expanded="false" aria-controls="settings">Settings</button>
+    <aside id="settings" aria-label="Settings" inert>
+      <header>
+        <h2>Settings</h2>
+        <button class="quiet" id="settings-close">Close</button>
+      </header>
+
+      <label for="path">Scare path</label>
+      <select id="path"></select>
+
+      <label for="threshold">Blink threshold <output id="threshold-value"></output></label>
+      <div class="meter" aria-hidden="true"><span id="meter-fill"></span><i id="meter-mark"></i></div>
+      <input type="range" id="threshold" min="0.1" max="0.95" step="0.01" />
+      <p class="hint" id="meter-hint"></p>
+      <button class="quiet" id="recalibrate">Recalibrate</button>
+
+      <label for="volume">Volume</label>
+      <input type="range" id="volume" min="0" max="1" step="0.01" />
+
+      <label class="check"><input type="checkbox" id="clip-toggle" /> Clip Mode <kbd>C</kbd></label>
+      <p class="hint">Shows your face and an eye bar in the corner for recording.</p>
+
+      <p class="debug" id="debug"></p>
+    </aside>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

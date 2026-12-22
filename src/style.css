@@ -1,0 +1,124 @@
+:root {
+  --ink: #020306;
+  --bone: #d5d8dd;
+  --dim: #8d95a3;
+  --led: #ff3a26;
+  --edge: clamp(20px, 4.5vw, 72px);
+  color-scheme: dark;
+  font-family: 'EB Garamond', Georgia, serif;
+  font-size: 18px;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; height: 100%; overflow: hidden; background: var(--ink); color: var(--bone); }
+#view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity 2.4s ease; }
+body:not([data-screen='loading']) #view { opacity: 1; }
+body[data-screen='playing'] { cursor: none; }
+body.settings-open { cursor: auto; }
+
+/* Keeps the title readable where moonlight crosses it. */
+main::before { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.9s; background: radial-gradient(110% 95% at 0% 100%, #020306e0 0%, #020306b0 38%, #02030600 72%); }
+[data-screen='title'] main::before { opacity: 1; }
+
+.panel {
+  position: fixed; left: var(--edge); bottom: var(--edge); width: min(34rem, calc(100vw - 2 * var(--edge)));
+  visibility: hidden; opacity: 0;
+}
+[data-screen='title'] #title, [data-screen='calibrating'] #calibrate, [data-screen='over'] #over {
+  visibility: visible; opacity: 1; transition: opacity 0.9s ease;
+}
+[data-screen='over'] #over { transition-duration: 0.25s; }
+
+h1 { font-weight: 400; font-size: clamp(3.4rem, 10.5vw, 8.6rem); line-height: 0.9; letter-spacing: -0.02em; text-transform: uppercase; white-space: nowrap; margin-left: -0.04em; animation: blink 9s 3s infinite; transform-origin: 50% 58%; }
+@keyframes blink { 0%, 95.4%, 100% { transform: none; } 97% { transform: scaleY(0.015); } 97.8% { transform: scaleY(0.015); } }
+h2 { font-weight: 400; font-size: clamp(1.8rem, 4vw, 2.9rem); line-height: 1.1; text-wrap: balance; }
+.lede { margin-top: 1rem; font-size: 1.25rem; line-height: 1.4; }
+.big { font-size: clamp(1.5rem, 3vw, 2.1rem); line-height: 1.25; }
+.fine { margin-top: 1.5rem; font-size: 0.92rem; line-height: 1.45; color: var(--dim); max-width: 26rem; }
+.error { color: #ff8d7d; font-size: 1.05rem; line-height: 1.4; }
+.error:not(:empty) { margin-top: 1rem; }
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--led); outline-offset: 3px; }
+button:disabled { opacity: 0.45; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 1.6rem; margin-top: 1.7rem; }
+.primary { background: var(--bone); color: #0a0c10; padding: 0.7rem 1.4rem 0.75rem; border-radius: 2px; font-size: 1.15rem; transition: background 0.15s; }
+.primary:hover { background: #fff; }
+.quiet { padding: 0.5rem 0; text-decoration: underline; text-decoration-color: #5b6270; text-underline-offset: 0.25em; text-decoration-thickness: 1px; }
+.quiet:hover { text-decoration-color: currentColor; }
+
+.line { height: 1px; background: #3a404c; margin-top: 1.4rem; }
+.line span { display: block; height: 100%; background: var(--bone); transform: scaleX(0); transform-origin: left; }
+#over-clock { display: block; width: 13rem; height: auto; margin-bottom: 1.4rem; border-radius: 3px; }
+
+#blinks, #notice { position: fixed; pointer-events: none; opacity: 0; transition: opacity 0.4s; }
+#blinks { top: 1.1rem; left: 50%; transform: translateX(-50%); font-size: 0.95rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+[data-screen='playing'] #blinks { opacity: 0.8; }
+#notice { bottom: 12vh; left: 50%; transform: translateX(-50%); font-size: 1.5rem; text-align: center; width: max-content; max-width: 90vw; }
+#notice.on { opacity: 1; }
+
+/* Off screen but still laid out: some browsers pause a video that is display: none. */
+#clip { position: fixed; left: 1.25rem; bottom: 1.25rem; width: clamp(150px, 19vw, 290px); transform: translateX(calc(-100% - 3rem)); }
+body.clip #clip { transform: none; }
+body.clip #title, body.clip #over, body.clip #calibrate { bottom: calc(clamp(150px, 19vw, 290px) * 0.75 + 4.4rem); }
+.frame { position: relative; aspect-ratio: 4 / 3; background: #07090d; overflow: hidden; border-radius: 3px; box-shadow: 0 0 0 1px #ffffff24; }
+#clip.shut .frame { box-shadow: 0 0 0 2px var(--led); }
+#webcam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+#eye { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+#clip.no-camera #eye { display: block; }
+#eye-lids { fill: none; stroke: var(--bone); stroke-width: 2; stroke-linecap: round; }
+#eye-iris { fill: var(--bone); }
+.openness, .meter { position: relative; height: 6px; margin-top: 8px; background: #ffffff1f; border-radius: 1px; }
+.openness span, .meter span { display: block; height: 100%; background: var(--bone); transform-origin: left; border-radius: 1px; }
+#clip.shut .openness span { background: var(--led); }
+.openness i, .meter i { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--led); }
+
+#settings-open { position: fixed; top: 0.7rem; right: 1.1rem; padding: 0.5rem; color: var(--dim); font-size: 0.95rem; transition: opacity 0.3s; }
+#settings-open:hover { color: var(--bone); }
+body[data-screen='playing']:not(.pointer-active) #settings-open { opacity: 0; }
+[data-screen='jumpscare'] #settings-open { visibility: hidden; }
+body[data-screen='playing'].pointer-active { cursor: auto; }
+#settings {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(20rem, 100vw); padding: 1.1rem 1.4rem 1.6rem; overflow-y: auto;
+  background: #07090eF2; border-left: 1px solid #ffffff17; transform: translateX(100%); visibility: hidden; transition: transform 0.22s ease, visibility 0.22s; font-size: 1rem;
+}
+body.settings-open #settings { transform: none; visibility: visible; }
+#settings header { display: flex; justify-content: space-between; align-items: baseline; }
+#settings h2 { font-size: 1.5rem; }
+#settings label { display: flex; justify-content: space-between; margin: 1.5rem 0 0.45rem; }
+#settings label.check { justify-content: flex-start; align-items: center; gap: 0.6rem; }
+#settings kbd { margin-left: auto; font: inherit; font-size: 0.85rem; color: var(--dim); border: 1px solid #ffffff2b; border-radius: 3px; padding: 0 0.4rem; }
+#settings select { width: 100%; font: inherit; color: inherit; background: #11141b; border: 1px solid #ffffff2b; border-radius: 2px; padding: 0.45rem 0.5rem; }
+#settings input[type='range'] { width: 100%; accent-color: var(--bone); margin-top: 0.5rem; }
+#settings input[type='checkbox'] { accent-color: var(--bone); width: 1.05rem; height: 1.05rem; }
+output { font-variant-numeric: tabular-nums; color: var(--dim); }
+.hint, .debug { color: var(--dim); font-size: 0.92rem; line-height: 1.4; margin-top: 0.4rem; }
+.debug { white-space: pre-line; margin-top: 1.8rem; font-variant-numeric: tabular-nums; }
+
+#space-help { margin-top: 1rem; }
+#settings { touch-action: pan-y; }
+
+/* No mouse to reveal it and no Esc key, so it stays put on touch screens. */
+@media (pointer: coarse) {
+  body[data-screen='playing']:not(.pointer-active) #settings-open { opacity: 0.6; }
+  #settings-open, .quiet { min-height: 44px; }
+}
+@media (max-width: 700px) {
+  h1 { font-size: 13.6vw; }
+  .panel { bottom: max(var(--edge), env(safe-area-inset-bottom)); }
+}
+@supports (padding: max(0px)) {
+  .panel { left: max(var(--edge), env(safe-area-inset-left)); }
+  #clip { left: max(1.25rem, env(safe-area-inset-left)); bottom: max(1.25rem, env(safe-area-inset-bottom)); }
+  #settings-open { right: max(1.1rem, env(safe-area-inset-right)); top: max(0.7rem, env(safe-area-inset-top)); }
+  #settings { padding-right: max(1.4rem, env(safe-area-inset-right)); padding-top: max(1.1rem, env(safe-area-inset-top)); }
+  #blinks { top: max(1.1rem, env(safe-area-inset-top)); }
+}
+@media (max-height: 560px) {
+  h1 { font-size: 3.2rem; }
+  #over-clock { width: 9rem; margin-bottom: 0.7rem; }
+  /* Not enough height to stack, so the title moves beside the webcam. */
+  body.clip #title, body.clip #over, body.clip #calibrate { bottom: var(--edge); left: calc(clamp(150px, 19vw, 290px) + 3.5rem + env(safe-area-inset-left)); }
+  .fine { margin-top: 0.8rem; }
+  .actions { margin-top: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) { h1 { animation: none; } }
