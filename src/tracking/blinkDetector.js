@@ -6,7 +6,7 @@ import { BLINK, LIGHT } from '../config.js';
  *
  * update() returns what happened since the last call:
  *   blinks:   0 or 1, a new blink was counted
- *   advances: how many stages the threat moves
+ *   advances: how many stages the threat moves, counting one for the blink itself
  */
 export class BlinkDetector {
   constructor(options = {}) {

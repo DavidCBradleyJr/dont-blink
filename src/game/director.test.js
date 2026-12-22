@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAME } from '../config.js';
+import { GAME, NERVE } from '../config.js';
 import { Director } from './director.js';
 import { PATHS, PATH_IDS, WRONGS } from './paths.js';
 
@@ -57,6 +57,62 @@ describe('Director', () => {
     director.start('closet');
     director.advance(9);
     expect(director.stage).toBe(5);
+  });
+
+  const seeded = (seed) => () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  const never = () => 0.999;
+
+  it('brings it closer on every blink when luck is against the player', () => {
+    const { director, log } = make();
+    director.random = never;
+    director.start('door');
+    for (let i = 0; i < 5; i++) expect(director.blink()).toBe('advance');
+    expect(log.jumpscares).toHaveLength(1);
+  });
+
+  it('ends every run, never early, never late, and never with two reprieves in a row', () => {
+    const lengths = new Set();
+    for (let seed = 1; seed <= 1500; seed++) {
+      const { director, log } = make();
+      director.random = seeded(seed * 7919);
+      director.start();
+      const blinks = [];
+      while (!log.jumpscares.length && blinks.length < 20) blinks.push(director.blink());
+      expect(blinks[0]).toBe('advance');
+      expect(blinks.at(-1)).toBe('advance');
+      expect(blinks.join()).not.toMatch(/(spare|retreat),(spare|retreat)/);
+      expect(blinks.filter((b) => b === 'spare').length).toBeLessThanOrEqual(NERVE.maxSpares);
+      expect(blinks.filter((b) => b === 'retreat').length).toBeLessThanOrEqual(NERVE.maxRetreats);
+      lengths.add(blinks.length);
+    }
+    expect(Math.min(...lengths)).toBe(5);
+    expect(Math.max(...lengths)).toBe(9);
+  });
+
+  it('backs off to an empty, silent room, then returns closer than it was', () => {
+    const { director, log } = make();
+    director.random = never;
+    director.start('bed');
+    for (let i = 0; i < 3; i++) director.blink();
+    director.random = () => 0;
+    expect(director.blink()).toBe('retreat');
+    expect(director.stage).toBe(0);
+    log.cues.length = 0;
+    director.update(8);
+    expect(log.cues).toEqual([]);
+    expect(director.blink()).toBe('advance');
+    expect(director.stage).toBe(4);
+  });
+
+  it('gives no reprieve for holding the eyes shut', () => {
+    const { director, log } = make();
+    director.random = () => 0;
+    director.start('door');
+    director.advance(1);
+    director.advance(1);
+    expect(director.stage).toBe(2);
+    director.advance(3);
+    expect(log.jumpscares).toHaveLength(1);
   });
 
   it.each(PATH_IDS)('%s changes one new thing on each of the first three blinks', (id) => {

@@ -185,6 +185,8 @@ export class World {
       // A stage that was skipped, or blinked through, takes its light with it.
       const t = this.stage < stage ? -1 : this.stage > stage ? Infinity : this.stageTime - after;
       this.room.power[name] = DYING[how](t);
+      // Back on, so it can fail again.
+      if (t < 0) this.dying.delete(name);
       if (t > 0 && !this.dying.has(name)) {
         this.dying.add(name);
         if (how === 'fail' && t !== Infinity && (name !== 'hall' || this.values.hall > 0)) this.onBulbFail?.(name);

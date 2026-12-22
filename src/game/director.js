@@ -1,5 +1,5 @@
-import { GAME } from '../config.js';
-import { PATHS, PATH_IDS, WRONG_STAGES, WRONGS } from './paths.js';
+import { GAME, NERVE } from '../config.js';
+import { GONE, PATHS, PATH_IDS, WRONG_STAGES, WRONGS } from './paths.js';
 
 /**
  * The scare state machine. Holds which path is running and which stage it is at,
@@ -23,18 +23,58 @@ export class Director {
     this.stage = 0;
     this.stageTime = 0;
     this.wrongs = [];
+    this.spares = 0;
+    this.retreats = 0;
+    /** Set while it is hiding: the stage it comes back to. */
+    this.returnTo = null;
+    this.lastBlink = null;
     this.pending = [];
+    this.loop = null;
     this.nextLoop = Infinity;
     this.running = true;
     this.waiting = true;
     this.onStage({ stage: 0, state: {}, ease: {} });
   }
 
+  /**
+   * One counted blink. Usually it comes closer, sometimes it doesn't, and once in a while it
+   * leaves, to come back closer than it was. Never two reprieves in a row.
+   * @returns {'advance'|'spare'|'retreat'|undefined}
+   */
+  blink() {
+    if (!this.running) return undefined;
+    this.lastBlink = this.#decide();
+    if (this.lastBlink === 'advance') this.advance();
+    else if (this.lastBlink === 'retreat') this.#retreat();
+    return this.lastBlink;
+  }
+
+  #decide() {
+    // The first blink always counts, so the player learns the rule before it bends.
+    if (this.stage === 0 || this.lastBlink !== 'advance') return 'advance';
+    if (this.retreats < NERVE.maxRetreats && NERVE.retreatFrom.includes(this.stage) && this.random() < NERVE.retreat) return 'retreat';
+    if (this.spares < NERVE.maxSpares && this.random() < NERVE.spare) {
+      this.spares++;
+      return 'spare';
+    }
+    return 'advance';
+  }
+
+  #retreat() {
+    this.retreats++;
+    this.returnTo = Math.min(GAME.lastStage - 1, this.stage + 1);
+    this.stage = 0;
+    this.#enter(GONE);
+  }
+
   /** Moves the threat closer. Skipped stages still leave the room in the right state. */
   advance(steps = 1) {
     if (!this.running || steps <= 0) return;
     const from = this.stage;
-    this.stage = Math.min(GAME.lastStage, this.stage + steps);
+    // Out of hiding, it makes up all the ground it gave.
+    const next = this.returnTo === null ? this.stage + steps : this.returnTo + steps - 1;
+    this.returnTo = null;
+    this.stage = Math.min(GAME.lastStage, next);
     for (const stage of WRONG_STAGES) if (stage > from && stage <= this.stage) this.#goWrong();
     this.#enter();
     if (this.stage === GAME.lastStage) {
@@ -49,8 +89,9 @@ export class Director {
     if (left.length) this.wrongs.push(left[Math.floor(this.random() * left.length)]);
   }
 
-  #enter() {
-    const { state, ease = {}, cues = [], loop } = this.path.stages[this.stage];
+  #enter(beat = this.path.stages[this.stage]) {
+    const { state, ease = {}, cues = [], loop } = beat;
+    this.loop = loop;
     this.waiting = false;
     this.stageTime = 0;
     this.pending = cues.map(([name, delay, at]) => ({ name, delay, at }));
@@ -65,7 +106,7 @@ export class Director {
     this.stageTime += dt;
     if (this.waiting && GAME.firstBeatDelay !== null && this.stageTime >= GAME.firstBeatDelay) this.#enter();
     this.#flush();
-    const { loop } = this.path.stages[this.stage];
+    const { loop } = this;
     if (this.running && !this.waiting && loop && this.stageTime >= this.nextLoop) {
       this.nextLoop = this.stageTime + this.#between(loop.every);
       const { cue } = loop;
