@@ -7,6 +7,7 @@
  *          because the change happens while the player's eyes are shut.
  *   cues:  [sound, delay in seconds, where it comes from]
  *   loop:  { cue, every: [min, max] seconds, at } repeats while the stage lasts.
+ *          `cue` can be a list, to pick from at random each time.
  *
  * State properties:
  *   hall    light in the hallway, 0..1       feet    shadow under the door, 0..1
@@ -33,12 +34,13 @@ const doorApproach = [
   {
     state: { hall: 0.8, door: 0.36, look: [-0.07, 0], figure: { pose: 'peek', face: [0.535, 1.64, -4.12] } },
     ease: { door: 1.7 },
-    cues: [['hinge', 0.0, 'door'], ['breath', 2.2, 'door']],
+    cues: [['hinge', 0.0, 'door'], ['croak', 2.0, 'door']],
+    loop: { cue: ['croak', 'breath'], every: [3.5, 5.5], at: 'door' },
   },
   {
     state: { hall: 1, door: 0.72, look: [-0.06, 0.01], figure: { pose: 'stand', feet: [0.6, 0, -3.45] } },
-    cues: [['hinge', 0.0, 'door'], ['step', 0.25, 'door'], ['step', 0.95, 'door']],
-    loop: { cue: 'breath', every: [3, 5], at: 'door' },
+    cues: [['hinge', 0.0, 'door'], ['step', 0.25, 'door'], ['step', 0.95, 'door'], ['gasp', 1.7, 'door']],
+    loop: { cue: ['croak', 'croak', 'gasp'], every: [3, 5], at: 'door' },
   },
 ];
 
@@ -51,10 +53,10 @@ export const PATHS = {
       ...doorApproach,
       {
         state: { hall: 1, door: 0.85, look: [0, 0.07], figure: { pose: 'stand', feet: [0.1, 0, -2.08] } },
-        cues: [['step', 0.0, 'foot'], ['floorboard', 0.12, 'foot'], ['breath', 0.7, 'foot']],
-        loop: { cue: 'breath', every: [2.2, 3.4], at: 'foot' },
+        cues: [['step', 0.0, 'foot'], ['floorboard', 0.12, 'foot'], ['croak', 0.6, 'foot'], ['jaw', 3.4, 'foot']],
+        loop: { cue: ['croak', 'gasp'], every: [2.8, 4], at: 'foot' },
       },
-      { state: { hall: 0.5, door: 0.85 }, cues: [['sting', 0, null]] },
+      { state: { hall: 0.5, door: 0.85 }, cues: [['sting', 0, null], ['jaw', 0, null], ['scream', 0.1, null]] },
     ],
   },
 
@@ -70,26 +72,26 @@ export const PATHS = {
       },
       {
         state: { shudder: 1 },
-        cues: [['shudder', 0, 'under'], ['scratch', 1.4, 'under']],
-        loop: { cue: 'scratch', every: [1.8, 3.2], at: 'under' },
+        cues: [['shudder', 0, 'under'], ['scratch', 1.4, 'under'], ['moan', 2.6, 'under']],
+        loop: { cue: ['scratch', 'scratch', 'moan'], every: [1.8, 3.2], at: 'under' },
       },
       {
         state: { hands: 1, look: [0, -0.05] },
         ease: { hands: 0.7 },
-        cues: [['rustle', 0, 'foot'], ['floorboard', 0.6, 'foot']],
-        loop: { cue: 'rustle', every: [3, 5], at: 'foot' },
+        cues: [['rustle', 0, 'foot'], ['floorboard', 0.6, 'foot'], ['croak', 1.4, 'under']],
+        loop: { cue: ['rustle', 'croak'], every: [3, 5], at: 'foot' },
       },
       {
         state: { hands: 1, look: [0, -0.04], figure: { pose: 'stand', face: [-0.1, 0.9, -1.98], roll: 0.12 } },
-        cues: [['rustle', 0, 'foot'], ['breath', 0.7, 'foot']],
-        loop: { cue: 'breath', every: [2.4, 3.8], at: 'foot' },
+        cues: [['rustle', 0, 'foot'], ['gasp', 0.6, 'foot'], ['croak', 2.2, 'foot']],
+        loop: { cue: ['croak', 'gasp'], every: [2.8, 4.2], at: 'foot' },
       },
       {
-        state: { look: [0, -0.02], figure: { pose: 'lunge', face: [0.04, 1.14, -1.1], pitch: 0.5, roll: -0.14 } },
-        cues: [['rustle', 0, 'foot'], ['shudder', 0.1, 'foot'], ['whisper', 0.8, 'foot']],
-        loop: { cue: 'whisper', every: [2, 3], at: 'foot' },
+        state: { look: [0, -0.02], figure: { pose: 'crawl', face: [0.04, 1.14, -1.1], roll: -0.1 } },
+        cues: [['rustle', 0, 'foot'], ['shudder', 0.1, 'foot'], ['croak', 0.7, 'foot'], ['jaw', 3.3, 'foot']],
+        loop: { cue: ['croak', 'gasp', 'whisper'], every: [2.6, 3.6], at: 'foot' },
       },
-      { state: {}, cues: [['sting', 0, null], ['drag', 0.55, 'foot']] },
+      { state: {}, cues: [['sting', 0, null], ['jaw', 0, null], ['scream', 0.1, null], ['drag', 0.55, 'foot']] },
     ],
   },
 
@@ -111,20 +113,20 @@ export const PATHS = {
       {
         state: { closet: 0.3, eyes: 1, look: [0.1, 0] },
         ease: { closet: 0.9, eyes: 1.8 },
-        cues: [['hinge', 0, 'closet'], ['breath', 1.6, 'closet']],
-        loop: { cue: 'breath', every: [3, 5], at: 'closet' },
+        cues: [['hinge', 0, 'closet'], ['moan', 1.6, 'closet']],
+        loop: { cue: ['croak', 'moan'], every: [3, 5], at: 'closet' },
       },
       {
         state: { closet: 0.8, look: [0.08, 0.01], figure: { pose: 'stand', feet: [-1.0, 0, -2.7] } },
-        cues: [['hinge', 0, 'closet'], ['step', 0.2, 'closet'], ['step', 0.85, 'closet']],
-        loop: { cue: 'breath', every: [2.6, 4.2], at: 'closet' },
+        cues: [['hinge', 0, 'closet'], ['step', 0.2, 'closet'], ['step', 0.85, 'closet'], ['croak', 1.5, 'closet']],
+        loop: { cue: ['croak', 'gasp'], every: [3, 4.4], at: 'closet' },
       },
       {
         state: { closet: 0.8, look: [0.17, 0.05], figure: { pose: 'stand', face: [-0.78, 1.5, -0.85], pitch: 0.42, roll: 0.12 } },
-        cues: [['floorboard', 0, 'pillow'], ['whisper', 0.5, 'pillow']],
-        loop: { cue: 'whisper', every: [1.8, 3], at: 'pillow' },
+        cues: [['floorboard', 0, 'pillow'], ['gasp', 0.5, 'pillow'], ['croak', 1.9, 'pillow'], ['jaw', 4.6, 'pillow']],
+        loop: { cue: ['croak', 'whisper'], every: [2.6, 3.8], at: 'pillow' },
       },
-      { state: { closet: 0.8 }, cues: [['sting', 0, null]] },
+      { state: { closet: 0.8 }, cues: [['sting', 0, null], ['jaw', 0, null], ['scream', 0.1, null]] },
     ],
   },
 
@@ -136,10 +138,10 @@ export const PATHS = {
       ...doorApproach,
       {
         state: { hall: 1, door: 0.85, plaster: true, look: [-0.05, 0.03] },
-        cues: [['ceiling', 0.7, 'ceiling'], ['ceiling', 2.6, 'ceiling']],
-        loop: { cue: 'ceiling', every: [3.2, 5], at: 'ceiling' },
+        cues: [['ceiling', 0.7, 'ceiling'], ['ceiling', 2.6, 'ceiling'], ['croak', 4.4, 'ceiling']],
+        loop: { cue: ['ceiling', 'croak'], every: [3.2, 5], at: 'ceiling' },
       },
-      { state: { hall: 1, door: 0.85 }, cues: [['sting', 0.32, null], ['ceiling', 0, 'ceiling']] },
+      { state: { hall: 1, door: 0.85 }, cues: [['sting', 0.32, null], ['ceiling', 0, 'ceiling'], ['jaw', 0.3, null], ['scream', 0.42, null]] },
     ],
   },
 };

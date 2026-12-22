@@ -20,7 +20,7 @@ export class AlarmClock {
     this.texture.anisotropy = 8;
     const face = new Mesh(
       new PlaneGeometry(0.336, 0.126),
-      new MeshBasicMaterial({ map: this.texture, color: new Color(1.7, 1.7, 1.7), fog: false }),
+      new MeshBasicMaterial({ map: this.texture, color: new Color(1.0, 0.25, 0.5), fog: false }),
     );
     face.position.set(0, 0.075, 0.0655);
     this.group.add(face);

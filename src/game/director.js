@@ -59,7 +59,8 @@ export class Director {
     const { loop } = this.path.stages[this.stage];
     if (this.running && !this.waiting && loop && this.stageTime >= this.nextLoop) {
       this.nextLoop = this.stageTime + this.#between(loop.every);
-      this.onCue(loop.cue, loop.at);
+      const { cue } = loop;
+      this.onCue(Array.isArray(cue) ? cue[Math.floor(this.random() * cue.length)] : cue, loop.at);
     }
   }
 

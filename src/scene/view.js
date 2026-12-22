@@ -1,4 +1,4 @@
-import { HalfFloatType, NeutralToneMapping, PCFShadowMap, Vector2, WebGLRenderTarget, WebGLRenderer } from 'three';
+import { ACESFilmicToneMapping, HalfFloatType, PCFShadowMap, Vector2, WebGLRenderTarget, WebGLRenderer } from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -27,7 +27,12 @@ const LensShader = {
       float r2 = dot(c, c);
       vec2 fringe = c * r2 * (0.010 + uDread * 0.012);
       vec3 col = vec3(texture2D(tDiffuse, vUv + fringe).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - fringe).b);
-      col *= mix(1.0, smoothstep(0.95, 0.18, length(c * vec2(1.0, 0.92))), 0.82 + uDread * 0.18);
+      col *= mix(1.0, smoothstep(0.86 - uDread * 0.12, 0.14, length(c * vec2(1.0, 0.92))), 0.88 + uDread * 0.12);
+      // Print it like film: crushed blacks, cold shadows, warm lamplight.
+      float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col = mix(vec3(luma), col, 0.9 - uDread * 0.12);
+      col *= mix(vec3(0.80, 0.98, 1.12), vec3(1.06, 1.0, 0.94), smoothstep(0.04, 0.55, luma));
+      col = max(col - 0.012, 0.0) * 1.012;
       float g = hash(gl_FragCoord.xy * 0.71 + fract(uTime * 7.3) * 91.7) - 0.5;
       col += g * (0.030 + 0.03 * dot(col, vec3(0.333)));
 
@@ -47,14 +52,14 @@ const LensShader = {
 export class View {
   constructor(canvas, scene, camera) {
     this.renderer = new WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-    this.renderer.toneMapping = NeutralToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.toneMapping = ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.7;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = PCFShadowMap;
     const target = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(scene, camera));
-    this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.42, 0.65, 0.82);
+    this.bloom = new UnrealBloomPass(new Vector2(256, 256), 0.55, 0.75, 0.8);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.lens = new ShaderPass(LensShader);

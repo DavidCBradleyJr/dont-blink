@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { models as available } from 'virtual:asset-manifest';
 import { MODELS } from '../config.js';
+import { poseRig, prepareRig } from './rig.js';
 
 /**
  * Loads whichever drop-in models exist in public/models. Anything absent or
@@ -23,7 +24,9 @@ export class ModelLibrary {
         }
         try {
           const gltf = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${encodeURIComponent(file)}`);
-          this.#models.set(name, this.#prepare(gltf, MODELS[name]));
+          const model = this.#prepare(gltf, MODELS[name]);
+          if (name === 'figure') prepareRig(model, MODELS.figure);
+          this.#models.set(name, model);
         } catch (error) {
           console.warn(`public/models/${file} could not be loaded, using the built-in mesh.`, error);
         }
@@ -34,6 +37,14 @@ export class ModelLibrary {
   /** @returns {Group|null} the fitted model, standing on y = 0 and centred on x and z */
   get(name) {
     return this.#models.get(name) ?? null;
+  }
+
+  /** A figure for `pose`: its own file if there is one, or the rigged figure posed to match. */
+  figure(pose) {
+    const own = this.get(`figure_${pose === 'crawl' ? 'lunge' : pose}`);
+    if (own) return pose === 'crawl' ? own.clone() : own;
+    const rig = this.get('figure');
+    return rig && poseRig(rig, pose, MODELS.figure);
   }
 
   update(dt) {
