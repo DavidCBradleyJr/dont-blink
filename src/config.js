@@ -25,6 +25,24 @@ export const CALIBRATION = {
   maxBaseline: 0.55,
 };
 
+/**
+ * Learning what the player's own blink scores. Glare and frames on glasses can hold a real
+ * blink under half of BLINK.closedScore, and it would never count on the standard scale.
+ */
+export const LESSON = {
+  blinks: 2,
+  /** An eye must score this far above its open level to be blinking, for at least this long. */
+  minRise: 0.1,
+  /** Where the player's own blink lands on the 0..1 scale. Under 1 leaves more room for squinting. */
+  blinkReads: 0.85,
+  minMs: 60,
+  /** Longer than this is a look down or a rest, not a blink. */
+  maxMs: 1500,
+  /** Suggest a fix after this long without one, and carry on with the standard scale after `timeoutMs`. */
+  hintMs: 4000,
+  timeoutMs: 12000,
+};
+
 export const LIGHT = {
   /** Average brightness, 0..1, that a dark webcam picture is lifted toward before tracking. */
   target: 0.4,

@@ -1,4 +1,4 @@
-import { BLINK, LIGHT } from '../config.js';
+import { BLINK, LESSON, LIGHT } from '../config.js';
 
 /**
  * Turns an eye-closure score into game events. Pure logic, no DOM or camera, so
@@ -62,9 +62,12 @@ export class BlinkDetector {
   }
 }
 
-/** Maps a raw blendshape score to 0 (this player's open eyes) .. 1 (shut). */
-export function normalizeClosure(raw, baseline, closedScore = BLINK.closedScore) {
-  const top = Math.max(closedScore, baseline + 0.25);
+/**
+ * Maps a raw blendshape score to 0 (this player's open eyes) .. 1 (shut).
+ * `minRange` stops noise from reading as a blink when the two are close together.
+ */
+export function normalizeClosure(raw, baseline, closedScore = BLINK.closedScore, minRange = 0.25) {
+  const top = Math.max(closedScore, baseline + minRange);
   return Math.min(1, Math.max(0, (raw - baseline) / (top - baseline)));
 }
 
@@ -80,4 +83,66 @@ export function baselineFrom(samples) {
   if (!samples.length) return 0;
   const sorted = [...samples].sort((a, b) => a - b);
   return sorted[Math.floor(sorted.length / 2)];
+}
+
+/**
+ * Watches the player blink a few times to learn what their shut eyes score. Each eye is
+ * learned apart, so one hidden behind glare neither blocks the lesson nor drags the reading down.
+ */
+export class BlinkLesson {
+  /** @param {{ left: number, right: number }} open each eye's score while open */
+  constructor(open, options = {}) {
+    this.options = { ...LESSON, ...options };
+    this.open = open;
+    this.peaks = [];
+    this.bump = null;
+  }
+
+  get done() {
+    return this.peaks.length >= this.options.blinks;
+  }
+
+  /** @param {{ left: number, right: number }} eyes @param {number} now timestamp in ms */
+  add(eyes, now) {
+    if (this.done) return;
+    const { minRise, minMs, maxMs } = this.options;
+    const rise = Math.max(eyes.left - this.open.left, eyes.right - this.open.right);
+    if (!this.bump) {
+      if (rise >= minRise) this.bump = { at: now, rise, left: eyes.left, right: eyes.right };
+      return;
+    }
+    const { bump } = this;
+    if (rise < Math.max(minRise * 0.6, bump.rise * 0.4)) {
+      const took = now - bump.at;
+      if (took >= minMs && took <= maxMs) this.peaks.push({ left: bump.left, right: bump.right });
+      this.bump = null;
+      return;
+    }
+    bump.rise = Math.max(bump.rise, rise);
+    bump.left = Math.max(bump.left, eyes.left);
+    bump.right = Math.max(bump.right, eyes.right);
+  }
+
+  /** Forgets a half-seen blink, for when the face goes missing. */
+  interrupt() {
+    this.bump = null;
+  }
+
+  /**
+   * How to read this player: how far to trust each eye (adding up to 1), and the score of
+   * their open and shut eyes when read that way.
+   */
+  get result() {
+    const mean = (eye) => this.peaks.reduce((sum, peak) => sum + peak[eye], 0) / this.peaks.length;
+    const shut = { left: mean('left'), right: mean('right') };
+    // Squared, so an eye that barely moves hardly counts.
+    const [l, r] = ['left', 'right'].map((eye) => Math.max(0, shut[eye] - this.open[eye]) ** 2);
+    const weights = { left: l / (l + r), right: r / (l + r) };
+    return { weights, open: readEyes(this.open, weights), shut: readEyes(shut, weights) };
+  }
+}
+
+/** One score from both eyes. */
+export function readEyes({ left, right }, weights) {
+  return left * weights.left + right * weights.right;
 }

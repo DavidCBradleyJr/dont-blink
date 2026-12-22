@@ -1,11 +1,14 @@
-import { CALIBRATION, LIGHT } from '../config.js';
-import { baselineFrom, closedScoreAt, normalizeClosure } from './blinkDetector.js';
+import { CALIBRATION, LESSON, LIGHT } from '../config.js';
+import { BlinkLesson, baselineFrom, closedScoreAt, normalizeClosure, readEyes } from './blinkDetector.js';
 
 const asset = (path) => new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href;
 
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const INSTEAD = isTouch ? 'You can still play by touch.' : 'You can still play with the spacebar.';
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Trusting both eyes the same ignores a wink or a noisy eye, since only a real blink closes both. */
+const BOTH_EYES = { left: 0.5, right: 0.5 };
 
 const canvas = (width, height, options) => Object.assign(document.createElement('canvas'), { width, height }).getContext('2d', options);
 
@@ -19,6 +22,10 @@ export class FaceTracker {
     this.landmarker = null;
     this.stream = null;
     this.baseline = 0.1;
+    /** Learned from the player's own blinks: how far to trust each eye, and { score, brightness } when shut. */
+    this.weights = BOTH_EYES;
+    this.shut = null;
+    this.eyes = { left: 0, right: 0 };
     /** Latest reading. `closure` is 0..1 after calibration. */
     this.raw = 0;
     this.closure = 0;
@@ -229,9 +236,9 @@ export class FaceTracker {
       if (categoryName === 'eyeBlinkLeft') left = score;
       else if (categoryName === 'eyeBlinkRight') right = score;
     }
-    // The mean ignores a wink or a noisy eye, and only a real blink closes both.
-    this.raw = (left + right) / 2;
-    this.closure = normalizeClosure(this.raw, this.baseline, closedScoreAt(this.brightness));
+    this.eyes = { left, right };
+    this.raw = readEyes(this.eyes, this.weights);
+    this.closure = this.#closure();
 
     // Nose tip against the outer eye corners gives a cheap head direction.
     const points = result.faceLandmarks[0];
@@ -246,9 +253,27 @@ export class FaceTracker {
     return true;
   }
 
-  /** Learns this player's open eyes over two seconds of frames that contain a face. */
-  async calibrate({ onProgress, isPaused = () => false, isCurrent = () => true } = {}) {
+  #closure() {
+    const usual = closedScoreAt(this.brightness);
+    if (!this.shut) return normalizeClosure(this.raw, this.baseline, usual);
+    // Follows the light from where it was learned. Never stricter than the standard scale.
+    const blink = this.shut.score * (usual / closedScoreAt(this.shut.brightness));
+    const learned = this.baseline + (blink - this.baseline) / LESSON.blinkReads;
+    return normalizeClosure(this.raw, this.baseline, Math.min(usual, learned), LESSON.minRise);
+  }
+
+  /** Learns this player's open eyes over two seconds of frames that contain a face, then their blink. */
+  async calibrate(options = {}) {
+    this.weights = BOTH_EYES;
+    this.shut = null;
+    const open = await this.#learnOpen(options);
+    if (open) await this.#learnBlink(open, options);
+  }
+
+  /** Returns each eye's open score, or nothing if the player left. */
+  async #learnOpen({ onProgress, isPaused = () => false, isCurrent = () => true }) {
     const scores = [];
+    const eyes = [];
     const heads = [];
     let seen = 0;
     let waited = 0;
@@ -275,6 +300,7 @@ export class FaceTracker {
         frames++;
         if (this.hasFace) {
           scores.push(this.raw);
+          eyes.push(this.eyes);
           heads.push(this.head);
         }
       }
@@ -303,6 +329,45 @@ export class FaceTracker {
     }
     this.baseline = baseline;
     this.neutral = { x: baselineFrom(heads.map((h) => h.x)), y: baselineFrom(heads.map((h) => h.y)) };
+    return { left: baselineFrom(eyes.map((e) => e.left)), right: baselineFrom(eyes.map((e) => e.right)) };
+  }
+
+  /** Asks for a couple of blinks. If none can be seen, the standard scale stays in use. */
+  async #learnBlink(open, { onProgress, isPaused = () => false, isCurrent = () => true }) {
+    const lesson = new BlinkLesson(open);
+    let waited = 0;
+    let last = performance.now();
+    let faceAt = last;
+    while (!lesson.done && waited < LESSON.timeoutMs) {
+      await new Promise(requestAnimationFrame);
+      if (!isCurrent()) return;
+      const now = performance.now();
+      const elapsed = Math.min(100, now - last);
+      last = now;
+      if (this.failure) throw this.failure;
+      if (isPaused() || this.switching) {
+        lesson.interrupt();
+        continue;
+      }
+      waited += elapsed;
+      if (this.sample(now)) {
+        if (this.hasFace) lesson.add(this.eyes, now);
+        else lesson.interrupt();
+      }
+      if (this.hasFace) faceAt = now;
+      onProgress?.({
+        progress: lesson.peaks.length / LESSON.blinks,
+        blinks: lesson.peaks.length,
+        struggling: !lesson.peaks.length && waited > LESSON.hintMs,
+        hasFace: now - faceAt < 350,
+        tooDark: this.tooDark,
+      });
+    }
+    if (!lesson.done) return;
+    const { weights, open: baseline, shut } = lesson.result;
+    this.weights = weights;
+    this.baseline = baseline;
+    this.shut = { score: shut, brightness: this.brightness };
   }
 
   stop() {

@@ -165,9 +165,12 @@ export class UI {
     $('title-error').append(detail);
   }
 
-  calibration({ progress, hasFace, tooDark = false }) {
-    $('calibrate-text').textContent = hasFace ? 'Look at the screen. Keep your eyes open.' : 'I can’t see your face yet.';
-    $('calibrate-hint').textContent = hasFace ? '' : tooDark ? 'It’s too dark. Turn on a light.' : 'Fit your whole face in the picture.';
+  /** @param {{ blinks?: number }} state `blinks` is how many have been seen, once they are being asked for */
+  calibration({ progress, hasFace, tooDark = false, blinks, struggling = false }) {
+    const ask = blinks === undefined ? 'Look at the screen. Keep your eyes open.' : blinks ? 'Once more.' : 'Now blink twice.';
+    const help = struggling ? 'I can’t see you blink. If you wear glasses, tilt them down a little or move the light.' : '';
+    $('calibrate-text').textContent = hasFace ? ask : 'I can’t see your face yet.';
+    $('calibrate-hint').textContent = hasFace ? help : tooDark ? 'It’s too dark. Turn on a light.' : 'Fit your whole face in the picture.';
     $('calibrate-line').style.transform = `scaleX(${progress})`;
   }
 
@@ -314,7 +317,7 @@ export class UI {
       mode === 'camera'
         ? 'The bar should pass the red mark only when your eyes are shut. Lower the threshold if blinks are missed.'
         : `Starts working once the camera is on. Without it, ${HOLD} to close your eyes.`;
-    const camera = mode === 'camera' ? `Raw score ${tracker.raw.toFixed(2)}, open-eye baseline ${tracker.baseline.toFixed(2)}` : `Input: ${isTouch ? 'Touch' : 'Spacebar'}`;
+    const camera = mode === 'camera' ? `Raw score ${tracker.raw.toFixed(2)}, open eyes ${tracker.baseline.toFixed(2)}, ${tracker.shut ? `your blink ${tracker.shut.score.toFixed(2)}` : 'blink not learned'}` : `Input: ${isTouch ? 'Touch' : 'Spacebar'}`;
     const stage = night?.running ? `\nKeep it out: ${night.phase}${night.target ? `, ${night.target}` : ''}` : director.path ? `\n${director.path.name}, stage ${director.stage} of ${GAME.lastStage}` : '';
     const pad = this.pad ? `${this.pad.id} (${this.pad.mapping || 'unknown'} layout, ${this.pad.buttons.length} buttons, ${this.pad.axes.length} axes: ${[...this.pad.axes].map((v) => v.toFixed(1)).join(' ')})` : 'none found';
     $('debug').textContent = `${camera}${stage}\nController: ${pad}. ${document.hasFocus() ? 'Page has focus.' : 'Page is waiting for a tap.'}`;
