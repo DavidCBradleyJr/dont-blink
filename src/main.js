@@ -281,7 +281,7 @@ document.addEventListener('visibilitychange', () => {
 async function boot() {
   const models = new ModelLibrary();
   await models.load();
-  world = new World(models);
+  world = new World(models, (light) => audio.play('bulb', world.anchor(light === 'hall' ? 'door' : light)));
   view = new View(document.getElementById('view'), world.scene, world.rig.camera);
   const resize = () => {
     view.resize(innerWidth, innerHeight);

@@ -30,6 +30,9 @@ const unhinge = (t) => easeOut((t - 0.1) / 0.22) * 0.9 + smooth((t - 0.5) / 1) *
 
 const jitter = (t, amount) => Math.sin(t * 71) * amount + Math.sin(t * 113 + 1) * amount * 0.6;
 
+/** Where it waits on the ceiling: belly down, feet over the player's head, face just under the plaster. */
+const perch = { face: new Vector3(0.02, 2.17, -0.95), quaternion: new Quaternion().setFromEuler(new Euler(Math.PI / 2 + 0.05, 0, Math.PI)) };
+
 /** Each runs every frame with seconds since stage 5 began. */
 export const JUMPSCARES = {
   /** Straight at the player's face. */
@@ -58,7 +61,7 @@ export const JUMPSCARES = {
     faceToCamera(world, jitter(t, 0.007), 0.03 + jitter(t + 2, 0.005), MathUtils.lerp(1.0, 0.36, hit), -0.2 + jitter(t + 5, 0.03), 1.5 + hit * 1.6);
   },
 
-  /** The player looks up a moment too late. It hangs upside down from the ceiling. */
+  /** The player looks up a moment too late. It lies flat along the ceiling, then its head swings down. */
   drop(world, t) {
     const up = smooth(t / 0.3);
     const fall = clamp01((t - 0.32) / 0.2) ** 2;
@@ -67,6 +70,9 @@ export const JUMPSCARES = {
     if (t > 0.42 && t < 0.95) world.rig.shake = Math.max(world.rig.shake, 1.25);
     const distance = MathUtils.lerp(1.55, 0.36, fall) - smooth((t - 0.9) / 1.0) * 0.08;
     const roll = Math.PI + 0.1 + jitter(t, 0.03) * fall;
-    faceToCamera(world, jitter(t, 0.006) * fall, MathUtils.lerp(0.3, -0.05, fall), distance, roll, 0.8 + fall * 2.6);
+    faceToCamera(world, jitter(t, 0.006) * fall, -0.05 * fall, distance, roll, 0.8 + fall * 2.6);
+    if (fall === 1) return;
+    const { face, quaternion } = perch;
+    world.placeFace(face.clone().lerp(point, fall), quaternion.clone().slerp(turn, fall));
   },
 };

@@ -60,7 +60,21 @@ export const ROOM_LIGHT = {
   bounce: [6.5, 2.4],
   beams: [0.075, 0.026],
   clock: [0.5, 1.15],
+  nightlight: [0.55, 0.55],
 };
+
+/**
+ * Lights that go out as it gets closer. `after` is seconds into the stage, so the player watches it
+ * happen. 'fail' stutters and pops like a bulb, 'fade' is a cloud over the moon.
+ */
+export const LIGHTS_OUT = {
+  nightlight: { stage: 2, after: 0.7, how: 'fail' },
+  moon: { stage: 3, after: 0.5, how: 'fade' },
+  hall: { stage: 4, after: 1.8, how: 'fail' },
+};
+
+/** How far the view closes in by the last stage, as a fraction of the lens angle. */
+export const LENS_PUSH = 0.1;
 
 /**
  * How dropped-in .glb files are placed. Tripo exports vary in size and facing,

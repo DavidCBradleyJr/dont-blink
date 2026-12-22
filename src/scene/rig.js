@@ -23,14 +23,14 @@ const POSES = {
     turn: { Spine: [0.05, 0, 0.1], Spine1: [0.05, 0, 0.12], Spine2: [0.05, 0, 0.12], Neck: [0.05, 0, 0.12], Head: [-0.1, 0, 0.2] },
     aim: {
       RightArm: [-0.2, -1, 0], RightForeArm: [-0.05, -1, 0.1],
-      LeftArm: [0.25, -0.7, 0.55], LeftForeArm: [-0.3, 0.85, 0.5], LeftHand: [0.1, 0.8, 0.35],
+      LeftArm: [0.1, -1, -0.05], LeftForeArm: [0, -1, 0.1], LeftHand: [0, -1, 0.1],
     },
     jaw: 0,
   },
   crawl: {
     turn: { Hips: [0.75, 0, 0], Spine: [0.15, 0, 0], Spine2: [0.1, 0, 0.08], Neck: [-0.4, 0, 0], Head: [-0.62, 0, 0.12] },
     aim: {
-      LeftArm: [0.75, -0.35, 0.6], LeftForeArm: [0.05, -0.75, 0.75], LeftHand: [0.05, -0.25, 1],
+      LeftArm: [0.75, -0.35, 0.6], LeftForeArm: [0.05, -0.42, 0.9], LeftHand: [0.05, -0.1, 1],
       RightArm: [-0.75, -0.2, 0.5], RightForeArm: [-0.05, -0.85, 0.6], RightHand: [-0.05, -0.25, 1],
       LeftUpLeg: [0.25, -1, -0.2], RightUpLeg: [-0.25, -1, -0.2],
     },

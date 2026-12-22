@@ -1,7 +1,7 @@
 import {
   AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group,
   HemisphereLight, InstancedMesh, LatheGeometry, MathUtils, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D,
-  PlaneGeometry, Points, ShaderMaterial, SphereGeometry, SpotLight, TorusGeometry, Vector2, Vector3,
+  PlaneGeometry, PointLight, Points, ShaderMaterial, SphereGeometry, SpotLight, TorusGeometry, Vector2, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ROOM_LIGHT } from '../config.js';
@@ -26,6 +26,7 @@ export const ANCHORS = {
   foot: new Vector3(0, 0.6, BED.foot),
   ceiling: new Vector3(0, ROOM.height, -1.0),
   pillow: new Vector3(-0.7, 1.1, 0),
+  nightlight: new Vector3(-0.2, 0.36, ROOM.front),
   room: new Vector3(0.3, 0, -2.6),
 };
 
@@ -48,6 +49,7 @@ export class Bedroom {
     this.models = models;
     this.root = new Group();
     this.time = 0;
+    this.power = { nightlight: 1, moon: 1, hall: 1 };
     this.trim = std(0x8b8d90, 0.6);
     this.wood = std(0x2c1d15, 0.55);
     this.#shell();
@@ -169,7 +171,8 @@ export class Bedroom {
   #window() {
     const { near, far, bottom, top } = WINDOW;
     const x = ROOM.x;
-    const sky = new Mesh(new PlaneGeometry(4, 3.4), new MeshBasicMaterial({ map: nightSky(), color: new Color(0.95, 1, 1.15), fog: false }));
+    this.sky = new MeshBasicMaterial({ map: nightSky(), fog: false });
+    const sky = new Mesh(new PlaneGeometry(4, 3.4), this.sky);
     sky.rotation.y = -Math.PI / 2;
     sky.position.set(x + 0.9, 1.7, -3.3);
     this.root.add(sky);
@@ -412,6 +415,17 @@ export class Bedroom {
     rug.receiveShadow = true;
     this.root.add(rug);
 
+    // A child's nightlight, low on the far wall. The first light to go.
+    const plug = new Group();
+    plug.position.copy(ANCHORS.nightlight);
+    this.root.add(plug);
+    box(plug, this.trim, [-0.04, 0.04], [-0.06, 0.06], [0, 0.012], false);
+    this.nightlightGlow = new MeshBasicMaterial({ fog: false });
+    const shade = new Mesh(new SphereGeometry(0.034, 20, 14), this.nightlightGlow);
+    shade.scale.set(1, 1.25, 0.7);
+    shade.position.set(0, 0.01, 0.028);
+    plug.add(shade);
+
     const lampShade = new Mesh(new TorusGeometry(0.12, 0.05, 16, 32), std(0x6a6864, 0.8));
     lampShade.rotation.x = Math.PI / 2;
     lampShade.position.set(0, ROOM.height - 0.06, -2.3);
@@ -441,6 +455,10 @@ export class Bedroom {
     this.bounce.position.set(1.7, 1.9, -2.5);
     this.bounce.target.position.set(-1.4, 0.2, -2.7);
     this.root.add(this.bounce, this.bounce.target);
+
+    this.nightlight = new PointLight(0xffa04a, 0, 3, 1.5);
+    this.nightlight.position.copy(ANCHORS.nightlight).add(new Vector3(0, 0.06, 0.14));
+    this.root.add(this.nightlight);
 
     this.hallLight = new SpotLight(0xffa860, 0, 9, 0.62, 0.35, 0.9);
     this.hallLight.position.set(0.62, 1.95, -6.5);
@@ -606,13 +624,13 @@ export class Bedroom {
       transparent: true,
       depthWrite: false,
       blending: AdditiveBlending,
-      uniforms: { uTime: { value: 0 }, uFall: { value: 0 } },
+      uniforms: { uTime: { value: 0 }, uFall: { value: 0 }, uLight: { value: 1 } },
       vertexShader: `attribute float aSeed; varying float vA; uniform float uTime, uFall;
         void main(){ vec3 p = position; ${motion}
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_PointSize = ${size.toFixed(1)} * (0.4 + aSeed * 0.6) / -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `varying float vA; void main(){ float d = length(gl_PointCoord - 0.5);
-        gl_FragColor = vec4(vec3(${color.join(',')}) * smoothstep(0.5, 0.1, d) * vA * 0.5, 1.0); }`,
+      fragmentShader: `varying float vA; uniform float uLight; void main(){ float d = length(gl_PointCoord - 0.5);
+        gl_FragColor = vec4(vec3(${color.join(',')}) * smoothstep(0.5, 0.1, d) * vA * uLight * 0.5, 1.0); }`,
     });
     const points = new Points(geometry, material);
     points.frustumCulled = false;
@@ -640,7 +658,8 @@ export class Bedroom {
     if (this.wardrobe) this.wardrobe.rotation.z = Math.min(open, 0.3) * 0.12 + shake * 0.02;
   }
 
-  setHall(light, feet) {
+  setHall(level, feet) {
+    const light = level * this.power.hall;
     const open = this.doorOpen ?? 0;
     this.spill.uniforms.uLight.value = light * Math.max(0, 1 - open * 4);
     this.spill.uniforms.uFeet.value = feet;
@@ -651,16 +670,21 @@ export class Bedroom {
   }
 
   /**
-   * Drains the room as it gets closer: the moon goes behind cloud, and the clock takes over.
+   * Drains the room as it gets closer. What is left on is scaled by `power`, so the clock ends up alone.
    * @param {number} dread 0 calm .. 1 it has you
    * @param {number} pulse 0..1, the heartbeat
    */
   setDread(dread, pulse) {
     const level = ([calm, worst]) => MathUtils.lerp(calm, worst, dread);
-    this.ambient.intensity = level(ROOM_LIGHT.ambient);
-    this.moon.intensity = level(ROOM_LIGHT.moon);
-    this.bounce.intensity = level(ROOM_LIGHT.bounce);
-    this.beams.uniforms.uStrength.value = level(ROOM_LIGHT.beams);
+    const { moon, nightlight } = this.power;
+    this.ambient.intensity = level(ROOM_LIGHT.ambient) * (0.6 + moon * 0.4);
+    this.moon.intensity = level(ROOM_LIGHT.moon) * moon;
+    this.bounce.intensity = level(ROOM_LIGHT.bounce) * moon;
+    this.beams.uniforms.uStrength.value = level(ROOM_LIGHT.beams) * moon;
+    this.dust.uniforms.uLight.value = moon;
+    this.sky.color.setRGB(0.95, 1, 1.15).multiplyScalar(0.05 + moon * 0.95);
+    this.nightlight.intensity = level(ROOM_LIGHT.nightlight) * nightlight;
+    this.nightlightGlow.color.setRGB(1.5, 0.72, 0.24).multiplyScalar(0.03 + nightlight * 0.97);
     this.clock.light.intensity = level(ROOM_LIGHT.clock) * (1 + pulse * dread * 0.7);
   }
 
