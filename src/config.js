@@ -1,0 +1,59 @@
+/** Every number worth tuning lives here. Times are in milliseconds unless noted. */
+
+export const BLINK = {
+  /** Eyes closed for this long counts as one blink. */
+  blinkMs: 120,
+  /** Still closed after this long: the threat starts advancing on its own... */
+  holdMs: 600,
+  /** ...and advances again every this many ms until the eyes open. */
+  holdRepeatMs: 500,
+  /** Default closed threshold, 0..1, on the calibrated scale (0 = your open eyes). */
+  threshold: 0.5,
+  /** Eyes must open this far back past the threshold before they count as open. */
+  hysteresis: 0.12,
+  /** Raw blendshape score treated as fully closed. */
+  closedScore: 0.75,
+};
+
+export const CALIBRATION = {
+  durationMs: 2000,
+  /** Give up and explain if no usable face appears in this time. */
+  timeoutMs: 12000,
+  /** An "open eyes" score above this means glare, or eyes that were closed. */
+  maxBaseline: 0.55,
+};
+
+export const FACE_LOST = {
+  /** 'closed': losing the face counts as closed eyes after the grace time. 'pause': freeze the run. */
+  mode: 'closed',
+  /** Show the warning after this long without a face. */
+  warnMs: 400,
+  graceMs: 1500,
+};
+
+export const GAME = {
+  /** Beats per path: stage 0 to stage 5. Reaching the last one is the jumpscare. */
+  lastStage: 5,
+  /** Seconds of true calm before the stage 0 beat fades in. Set `null` to keep stage 0 empty. */
+  firstBeatDelay: 4,
+};
+
+/**
+ * How dropped-in .glb files are placed. Tripo exports vary in size and facing,
+ * so each model is centred, stood on the floor and scaled to fit its slot.
+ * Fix a model that faces the wrong way with `rotationY` (radians).
+ *
+ *   fit:  'height' matches size[1]; 'contain' fits inside size without distortion;
+ *         'footprint' matches width and depth.
+ *   face: where the face is, as fractions of the bounding box (x, y, z from its min
+ *         corner). Jumpscares aim this point at the camera. A node named "head" wins.
+ */
+export const MODELS = {
+  figure_peek: { fit: 'height', size: [1, 1.95, 1], rotationY: 0, face: [0.5, 0.91, 0.75] },
+  figure_stand: { fit: 'height', size: [1, 2.0, 1], rotationY: 0, face: [0.5, 0.92, 0.75] },
+  figure_lunge: { fit: 'height', size: [1, 1.75, 1.6], rotationY: 0, face: [0.5, 0.88, 0.7] },
+  bed: { fit: 'footprint', size: [1.55, 0.8, 2.35], rotationY: 0 },
+  nightstand: { fit: 'contain', size: [0.5, 0.56, 0.44], rotationY: 0 },
+  chair: { fit: 'contain', size: [0.62, 1.05, 0.62], rotationY: 0 },
+  wardrobe: { fit: 'contain', size: [1.3, 2.1, 0.62], rotationY: 0 },
+};

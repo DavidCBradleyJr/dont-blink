@@ -1,0 +1,211 @@
+import { Color, FogExp2, Group, MathUtils, Mesh, MeshBasicMaterial, PointLight, Quaternion, Scene, SphereGeometry, Vector3 } from 'three';
+import { ANCHORS, Bedroom, CLOSET, ROOM } from './bedroom.js';
+import { CameraRig } from './cameraRig.js';
+import { buildFigure, buildHand } from './figure.js';
+import { JUMPSCARES } from './jumpscares.js';
+import { findNode } from './models.js';
+
+const CALM = { hall: 0, feet: 0, door: 0, closet: 0, eyes: 0, hands: 0, shudder: 0, rattle: 0, knob: false, plaster: false, figure: null, look: [0, 0] };
+const EASED = ['hall', 'feet', 'door', 'closet', 'eyes', 'hands'];
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 16));
+const smooth = (t) => t * t * (3 - 2 * t);
+
+/** Everything in 3D: turns stage states from paths.js into a room that moves. */
+export class World {
+  constructor(models) {
+    this.models = models;
+    this.scene = new Scene();
+    this.scene.background = new Color(0x020306);
+    this.scene.fog = new FogExp2(0x05070d, 0.045);
+    this.rig = new CameraRig();
+    this.room = new Bedroom(models);
+    this.scene.add(this.room.root);
+    this.figures = {};
+    this.time = 0;
+
+    this.eyes = new Group();
+    const glow = new MeshBasicMaterial({ color: new Color(1.9, 1.75, 1.3), transparent: true, fog: false });
+    for (const x of [-0.04, 0.04]) {
+      const eye = new Mesh(new SphereGeometry(0.0145, 12, 10), glow);
+      eye.position.x = x;
+      this.eyes.add(eye);
+    }
+    this.eyeGlow = glow;
+    this.eyes.position.set(-ROOM.x + 0.05, 1.56, CLOSET.near - 0.36);
+    this.scene.add(this.eyes);
+
+    this.hands = new Group();
+    for (const side of [-1, 1]) {
+      const hand = buildHand(0.75, side < 0);
+      hand.position.set(side * 0.42, 0, 0);
+      hand.rotation.set(-0.3, side * 0.12, 0);
+      hand.scale.setScalar(1.45);
+      this.hands.add(hand);
+    }
+    this.scene.add(this.hands);
+
+    // Follows the figure so its face is just readable against the dark.
+    this.faceLight = new PointLight(0xa9c4ff, 0, 3.2, 1.6);
+    this.scene.add(this.faceLight);
+    this.reset();
+  }
+
+  /** Sculpts the figures one per frame, so the title screen keeps drawing. */
+  async prepareFigures(onProgress) {
+    const poses = ['stand', 'peek', 'lunge'];
+    for (const [i, pose] of poses.entries()) {
+      const figure = new Group();
+      const body = this.models.get(`figure_${pose}`) ?? buildFigure(pose);
+      figure.add(body);
+      figure.visible = false;
+      figure.userData = { face: body.userData.face, head: body.userData.isModel ? null : findNode(body, 'head') };
+      if (figure.userData.head) figure.userData.headRest = figure.userData.head.quaternion.clone();
+      this.figures[pose] = figure;
+      this.scene.add(figure);
+      onProgress?.((i + 1) / poses.length);
+      await nextFrame();
+    }
+  }
+
+  reset() {
+    this.values = { ...CALM };
+    this.tweens = {};
+    this.stage = 0;
+    this.stageTime = 0;
+    this.jumpscare = null;
+    this.rig.reset();
+    this.#show(null);
+    this.room.dropPlaster(false);
+    this.#apply(0);
+  }
+
+  /** @param {{ stage: number, state: object, ease: object }} next */
+  setStage({ stage, state, ease = {} }) {
+    const target = { ...CALM, ...state };
+    this.stage = stage;
+    this.stageTime = 0;
+    for (const key of EASED) {
+      if (ease[key]) this.tweens[key] = { from: this.values[key], to: target[key], seconds: ease[key], t: 0 };
+      else {
+        delete this.tweens[key];
+        this.values[key] = target[key];
+      }
+    }
+    for (const key of ['knob', 'shudder', 'rattle']) this.values[key] = target[key];
+    this.rig.bias = { yaw: target.look[0], pitch: target.look[1] };
+    this.room.dropPlaster(target.plaster);
+    this.#show(target.figure);
+  }
+
+  startJumpscare(type) {
+    this.jumpscare = { run: JUMPSCARES[type], t: 0 };
+    this.#show({ pose: 'lunge', face: [0, 1, -3] });
+  }
+
+  #show(spec) {
+    for (const [pose, figure] of Object.entries(this.figures)) figure.visible = pose === spec?.pose;
+    this.active = spec ? this.figures[spec.pose] : null;
+    if (!this.active) return;
+    const { face } = this.active.userData;
+    const at = new Vector3(...(spec.face ?? spec.feet));
+    const eye = this.rig.home;
+    const yaw = spec.yaw ?? Math.atan2(eye.x - at.x, eye.z - at.z);
+    this.active.rotation.set(spec.pitch ?? 0, yaw, spec.roll ?? 0, 'YXZ');
+    this.active.position.copy(at);
+    if (spec.face) this.active.position.sub(face.clone().applyQuaternion(this.active.quaternion));
+    this.basePosition = this.active.position.clone();
+    this.baseRotation = this.active.quaternion.clone();
+  }
+
+  /** Puts the figure's face at `position`, turned to `quaternion`. Used by jumpscares. */
+  placeFace(position, quaternion) {
+    if (!this.active) return;
+    this.active.quaternion.copy(quaternion);
+    this.active.position.copy(position).sub(this.active.userData.face.clone().applyQuaternion(quaternion));
+    this.active.updateMatrixWorld(true);
+  }
+
+  update(dt) {
+    this.time += dt;
+    this.stageTime += dt;
+    for (const [key, tween] of Object.entries(this.tweens)) {
+      tween.t = Math.min(1, tween.t + dt / tween.seconds);
+      this.values[key] = MathUtils.lerp(tween.from, tween.to, smooth(tween.t));
+      if (tween.t === 1) delete this.tweens[key];
+    }
+    this.#apply(dt);
+    this.room.update(dt);
+    this.models.update(dt);
+
+    if (this.jumpscare) {
+      this.jumpscare.t += dt;
+      this.jumpscare.run(this, this.jumpscare.t);
+      this.rig.update(dt, this.stage);
+      this.jumpscare.run(this, this.jumpscare.t);
+    } else {
+      this.#idle();
+      this.rig.update(dt, this.stage);
+    }
+  }
+
+  #apply() {
+    const { room, values, time } = this;
+    const t = this.stageTime;
+    room.setDoor(values.door);
+    room.setHall(values.hall * (0.97 + Math.sin(time * 13) * Math.sin(time * 5.3) * 0.03), values.feet);
+
+    // The handle is tried, released, then tried again.
+    const cycle = (t % 2.6) / 2.6;
+    const turn = values.knob ? Math.max(0, Math.sin(Math.min(1, cycle / 0.5) * Math.PI)) : 0;
+    room.knob.rotation.z = -turn * 0.75 + (turn > 0.9 ? Math.sin(time * 60) * 0.03 : 0);
+
+    const burst = Math.exp(-(t % 3.1) * 3.2);
+    room.setCloset(values.closet, values.rattle ? Math.sin(time * 47) * burst : 0);
+    const shake = values.shudder * Math.exp(-(t % 3.4) * 2.6);
+    room.bed.position.set(Math.sin(time * 41) * 0.008 * shake, Math.abs(Math.sin(time * 33)) * 0.018 * shake, 0);
+    if (shake > 0.3) this.rig.shake = Math.max(this.rig.shake, shake * 0.22);
+
+    // Now and then the eyes in the closet blink too.
+    const blink = time % 4.3 < 0.13 ? 0.05 : 1;
+    this.eyes.visible = values.eyes > 0.01;
+    this.eyeGlow.opacity = values.eyes;
+    this.eyes.scale.set(1, blink, 1);
+    this.eyes.lookAt(this.rig.home);
+
+    this.hands.visible = values.hands > 0.01;
+    this.hands.position.set(0, 0.665 - (1 - values.hands) * 0.3, -1.8);
+    this.hands.children.forEach((hand, i) => {
+      const tap = Math.max(0, Math.sin(time * 1.3 + i * 2.2) - 0.9) * 10;
+      hand.position.y = tap * 0.012;
+    });
+  }
+
+  /** It is standing still. Mostly. */
+  #idle() {
+    const { active, time } = this;
+    if (!active) {
+      this.faceLight.intensity = 0;
+      return;
+    }
+    active.position.copy(this.basePosition);
+    active.position.y += Math.sin(time * 1.1) * 0.004;
+    active.quaternion.copy(this.baseRotation).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.sin(time * 0.5) * 0.008));
+    const { head, headRest, face } = active.userData;
+    if (head) {
+      const twitch = time % 5.7 < 0.09 ? 0.16 : 0;
+      head.quaternion.copy(headRest).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.sin(time * 0.37) * 0.05 + twitch));
+    }
+    const facePosition = face.clone().applyQuaternion(active.quaternion).add(active.position);
+    this.faceLight.position.copy(facePosition).lerp(this.rig.home, 0.28).add(new Vector3(0.35, 0.22, 0));
+    this.lightFace(facePosition, 1.3);
+  }
+
+  /** Keeps the face equally exposed however close the light is to it. */
+  lightFace(facePosition, exposure) {
+    this.faceLight.intensity = exposure * this.faceLight.position.distanceTo(facePosition) ** this.faceLight.decay;
+  }
+
+  anchor(name) {
+    return ANCHORS[name] ?? null;
+  }
+}

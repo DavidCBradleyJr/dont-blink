@@ -1,0 +1,280 @@
+import '@fontsource/eb-garamond/latin-400.css';
+import './style.css';
+import { AudioEngine } from './audio/engine.js';
+import { FACE_LOST } from './config.js';
+import { Director } from './game/director.js';
+import { JUMPSCARE_SECONDS } from './scene/jumpscares.js';
+import { ModelLibrary } from './scene/models.js';
+import { View } from './scene/view.js';
+import { World } from './scene/world.js';
+import { BlinkDetector } from './tracking/blinkDetector.js';
+import { FaceTracker, TrackerError } from './tracking/faceTracker.js';
+import { UI } from './ui/ui.js';
+
+const LID_CLOSE = 0.055;
+const LID_OPEN = 0.14;
+/** Shortest blackout for a counted blink, so the room always changes in the dark. */
+const MIN_BLACKOUT = 130;
+
+const audio = new AudioEngine();
+const detector = new BlinkDetector();
+let world;
+let view;
+let tracker;
+
+const state = {
+  screen: 'loading',
+  mode: 'space',
+  paused: false,
+  space: false,
+  seconds: 0,
+  blinks: 0,
+  lid: 1,
+  darkUntil: 0,
+  jumpscareLeft: 0,
+  fade: 0,
+};
+
+const setScreen = (name) => {
+  state.screen = name;
+  ui.screen(name);
+};
+
+const ui = new UI({
+  start: begin,
+  retry: play,
+  title: toTitle,
+  recalibrate: () => calibrate(),
+  pause(on) {
+    state.paused = on;
+    if (on) audio.suspend();
+    else if (!document.hidden) audio.resume();
+  },
+  settings({ threshold, volume }) {
+    detector.options.threshold = threshold;
+    audio.setVolume(volume);
+  },
+});
+
+tracker = new FaceTracker(ui.video);
+tracker.onEnded = () => {
+  toTitle();
+  ui.error('The camera stopped. Reconnect it, or use the spacebar.');
+};
+
+const director = new Director({
+  onStage(next) {
+    world.setStage(next);
+    audio.setStage(next.stage);
+  },
+  onCue(name, at) {
+    audio.play(name, at ? world.anchor(at) : null);
+  },
+  onJumpscare(type) {
+    world.startJumpscare(type);
+    audio.stopRoom();
+    state.jumpscareLeft = JUMPSCARE_SECONDS[type];
+    setScreen('jumpscare');
+    ui.notice('');
+  },
+});
+
+async function begin(mode) {
+  ui.error();
+  // Both need the click that got us here, so neither waits for the other.
+  audio.unlock().catch((error) => console.warn('Audio is unavailable.', error));
+  state.mode = mode;
+  if (mode === 'space') {
+    tracker.stop();
+    play();
+    return;
+  }
+  ui.busy(true);
+  try {
+    await tracker.start();
+    await calibrate();
+  } catch (error) {
+    fail(error);
+  } finally {
+    ui.busy(false);
+  }
+}
+
+async function calibrate() {
+  director.stop();
+  audio.stopRoom();
+  world.reset();
+  state.fade = 0;
+  ui.notice('');
+  ui.calibration({ progress: 0, hasFace: true });
+  setScreen('calibrating');
+  try {
+    await tracker.calibrate({ onProgress: (p) => ui.calibration(p), isPaused: () => state.paused, isCurrent: () => state.screen === 'calibrating' });
+    if (state.screen === 'calibrating') play();
+  } catch (error) {
+    fail(error);
+  }
+}
+
+function fail(error) {
+  if (!(error instanceof TrackerError)) console.error(error);
+  toTitle();
+  ui.error(error instanceof TrackerError ? error.message : 'Something went wrong with the camera. You can still play with the spacebar.');
+}
+
+function play() {
+  Object.assign(state, { seconds: 0, blinks: 0, fade: 0, lid: 1, darkUntil: performance.now() + 350 });
+  detector.reset();
+  tracker.lastFaceAt = performance.now();
+  world.reset();
+  world.room.clock.set(0);
+  ui.blinks(0);
+  setScreen('playing');
+  audio.startRoom();
+  director.start(ui.settings.path);
+}
+
+function toTitle() {
+  director.stop();
+  audio.stopRoom();
+  world.reset();
+  world.room.clock.set(0);
+  state.fade = 0;
+  tracker.stop();
+  ui.notice('');
+  setScreen('title');
+}
+
+function gameOver() {
+  state.fade = 1;
+  setScreen('over');
+  ui.over({ seconds: state.seconds, blinks: state.blinks, path: director.path, clock: world.room.clock.canvas });
+}
+
+/** How shut the player's eyes are, 0..1, from whichever input is in use. */
+function readEyes(now) {
+  if (state.mode === 'space') return state.space ? 1 : 0;
+  // Calibration samples the camera itself.
+  if (state.screen !== 'calibrating') tracker.sample(now);
+  const missing = now - tracker.lastFaceAt;
+  if (state.screen !== 'playing' || missing < FACE_LOST.warnMs) return tracker.closure;
+  return FACE_LOST.mode === 'closed' && missing > FACE_LOST.graceMs ? 1 : 0;
+}
+
+function tick(now, dt) {
+  const closure = readEyes(now);
+  const playing = state.screen === 'playing' && !state.paused;
+
+  if (playing) {
+    const lost = state.mode === 'camera' && now - tracker.lastFaceAt > FACE_LOST.warnMs;
+    ui.notice(lost ? 'I can’t see you. Look at me.' : '');
+    const frozen = lost && FACE_LOST.mode === 'pause';
+    if (frozen) detector.reset();
+    else {
+      state.seconds += dt;
+      const { blinks, advances } = detector.update(closure, now);
+      if (blinks) {
+        state.blinks += blinks;
+        state.darkUntil = now + MIN_BLACKOUT;
+        ui.blinks(state.blinks);
+      }
+      director.advance(advances);
+      if (state.screen === 'playing') world.room.clock.set(state.seconds);
+    }
+  }
+
+  // Losing track of the face is not a blink, so it leaves the screen visible.
+  const seen = state.mode === 'space' || now - tracker.lastFaceAt < FACE_LOST.graceMs;
+  const shut = playing && ((detector.closed && seen) || now < state.darkUntil);
+  state.lid = shut ? Math.min(1, state.lid + dt / LID_CLOSE) : Math.max(0, state.lid - dt / LID_OPEN);
+  ui.eyes({ closure, shut: state.screen === 'playing' ? detector.closed : closure >= ui.settings.threshold, mode: state.mode, tracker, director });
+
+  if (!state.paused) {
+    const step = Math.min(dt, 0.05);
+    if (state.screen === 'playing' || state.screen === 'jumpscare') director.update(dt);
+    world.update(step);
+    audio.listen(world.rig.camera);
+    audio.update();
+    if (state.screen === 'jumpscare') {
+      state.jumpscareLeft -= dt;
+      if (state.jumpscareLeft <= 0) gameOver();
+    }
+  }
+}
+
+function render(now) {
+  // On the title the player is already half asleep.
+  const drowsy = state.screen === 'title' ? 0.1 + Math.sin(now * 0.0004) * 0.05 : 0;
+  view.render({ lid: Math.max(state.lid, drowsy), fade: state.fade, dread: director.path ? director.stage / 5 : 0, time: now / 1000 });
+}
+
+addEventListener('keydown', (event) => {
+  const typing = event.target.closest?.('input, select');
+  if (event.code === 'Space' && state.screen !== 'title' && state.screen !== 'over' && !ui.settingsOpen) {
+    event.preventDefault();
+    state.space = true;
+  } else if (event.repeat || typing && event.code !== 'Escape') {
+    return;
+  } else if (event.code === 'Escape') {
+    ui.toggleSettings();
+  } else if (event.code === 'KeyC' && !event.metaKey && !event.ctrlKey) {
+    ui.set('clip', !ui.settings.clip);
+  }
+});
+addEventListener('keyup', (event) => {
+  if (event.code !== 'Space') return;
+  // A Space held through the jumpscare must not press Try Again on release.
+  if (state.space) event.preventDefault();
+  state.space = false;
+});
+addEventListener('blur', () => (state.space = false));
+addEventListener('pointermove', (event) => {
+  world?.rig.pointer((event.clientX / innerWidth) * 2 - 1, (event.clientY / innerHeight) * 2 - 1);
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) audio.suspend();
+  else if (!state.paused) audio.resume();
+});
+
+async function boot() {
+  const models = new ModelLibrary();
+  await models.load();
+  world = new World(models);
+  view = new View(document.getElementById('view'), world.scene, world.rig.camera);
+  const resize = () => {
+    view.resize(innerWidth, innerHeight);
+    world.rig.resize(innerWidth / innerHeight);
+  };
+  resize();
+  addEventListener('resize', resize);
+  await world.prepareFigures();
+
+  // Compile every shader now, with all figures and lights present, so the first scare does not stutter.
+  for (const figure of Object.values(world.figures)) figure.visible = true;
+  view.renderer.compile(world.scene, world.rig.camera);
+  render(performance.now());
+  world.reset();
+  setScreen('title');
+
+  let last = performance.now();
+  const loop = (now) => {
+    requestAnimationFrame(loop);
+    // A hidden tab stops the loop, so the gap must not count as time survived.
+    const dt = Math.min(Math.max(0, (now - last) / 1000), 0.25);
+    last = now;
+    view.adapt(dt);
+    const { look, hasFace } = tracker;
+    world.rig.head = state.mode === 'camera' && hasFace ? { x: look.x * 2, y: look.y * 2 } : { x: 0, y: 0 };
+    tick(now, dt);
+    render(now);
+  };
+  if (import.meta.env.DEV) window.__game = { state, world, view, director, audio, tracker, detector, ui, tick, render };
+  requestAnimationFrame(loop);
+}
+
+boot().catch((error) => {
+  console.error(error);
+  document.body.dataset.screen = 'title';
+  ui.busy(false);
+  ui.error('The bedroom could not be drawn. This game needs a browser with WebGL 2 and hardware acceleration on.');
+});

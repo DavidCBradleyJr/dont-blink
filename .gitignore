@@ -1,0 +1,6 @@
+node_modules
+dist
+.DS_Store
+*.local
+# Copied from node_modules by the Vite plugin
+public/mediapipe/wasm
